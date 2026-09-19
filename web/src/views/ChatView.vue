@@ -20,6 +20,7 @@ hljs.registerLanguage('python', python)
 hljs.registerLanguage('javascript', javascript)
 hljs.registerLanguage('js', javascript)
 
+// 仅注册首版允许展示和运行的三种语言；渲染结果必须再经过 DOMPurify。
 const escapeHtml = new MarkdownIt().utils.escapeHtml
 const markdown: MarkdownIt = new MarkdownIt({
   breaks: true,
@@ -86,6 +87,7 @@ async function send() {
   try {
     await chatApi.stream({ conversationId: currentConversationId.value, modelId: selectedModelId.value, content },
       (event, data) => {
+        // meta 建立本地消息与数据库记录的对应关系，delta 只追加服务端返回的原始增量。
         if (event === 'meta') {
           currentConversationId.value = data.conversationId
           assistant.id = data.assistantMessageId

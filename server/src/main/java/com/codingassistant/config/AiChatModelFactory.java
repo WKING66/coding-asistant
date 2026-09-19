@@ -12,6 +12,9 @@ import org.springframework.stereotype.Component;
 
 import java.time.Duration;
 
+/**
+ * 根据数据库中的服务商和模型配置创建独立客户端，避免把动态密钥写入 Spring 全局配置。
+ */
 @Component
 public class AiChatModelFactory {
 
@@ -36,6 +39,7 @@ public class AiChatModelFactory {
         if (model.getTemperature() != null) options.temperature(model.getTemperature());
         if (model.getMaxOutputTokens() != null) options.maxTokens(model.getMaxOutputTokens());
 
+        // Spring AI 的 timeout 是请求级配置；底层 OpenAI SDK 还需分别设置连接和读写超时。
         Timeout timeout = Timeout.builder()
                 .connect(Duration.ofSeconds(model.getConnectTimeoutSeconds()))
                 .read(Duration.ofSeconds(model.getReadTimeoutSeconds()))

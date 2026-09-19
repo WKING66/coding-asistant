@@ -54,7 +54,10 @@ public class ModelConfigController {
     }
 
     @PostMapping("/api/admin/model-providers/{providerId}/models/{id}/test")
-    @Operation(summary = "测试模型连接", security = @SecurityRequirement(name = "bearerAuth"))
+    @Operation(
+            summary = "测试模型连接",
+            description = "使用当前数据库配置发起一次真实的最小模型调用；会产生相应模型费用，但不会创建会话或消息。",
+            security = @SecurityRequirement(name = "bearerAuth"))
     public ApiResponse<ModelConfigService.ConnectionTest> testModel(@PathVariable long providerId,
                                                                      @PathVariable long id) {
         return ApiResponse.ok(service.testModel(providerId, id));

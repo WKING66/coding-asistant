@@ -32,6 +32,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 @Service
 public class ChatServiceImpl implements ChatService {
 
+    // 第一版按消息条数限制上下文，后续有真实 Token 统计后再切换为 Token 窗口。
     private static final int CONTEXT_MESSAGE_LIMIT = 20;
     private final ConversationMapper conversationMapper;
     private final ChatMessageMapper messageMapper;
@@ -58,6 +59,8 @@ public class ChatServiceImpl implements ChatService {
         ModelProvider provider = requireEnabledProvider(model.getProviderId());
         var chatModel = chatModelFactory.create(provider, model);
         String content = rawContent.trim();
+        // Flux 在方法返回后才开始订阅，因此不能直接用响应式方法上的 @Transactional 包 JDBC 写入。
+        // 这里用同步事务保证会话、用户消息和占位助手消息要么全部写入，要么全部回滚。
         PreparedMessages prepared = transactionTemplate.execute(status -> {
             Conversation conversation = prepareConversation(conversationId, userId, modelId, content);
             ChatMessage userMessage = insertMessage(conversation.getId(), "USER", content, "COMPLETED");
@@ -80,6 +83,7 @@ public class ChatServiceImpl implements ChatService {
                     return event("delta", Map.of("content", delta));
                 });
 
+        // meta 先返回持久化 ID；delta 只传增量；终态事件发出前先落库，刷新页面不会丢失结果。
         return Flux.concat(
                         Flux.just(event("meta", Map.of(
                                 "conversationId", conversation.getId(),
@@ -100,6 +104,7 @@ public class ChatServiceImpl implements ChatService {
                             "message", "模型生成失败，请稍后重试")));
                 })
                 .doOnCancel(() -> {
+                    // 浏览器 AbortController 会取消订阅，保留已生成内容并记录 CANCELLED。
                     if (finished.compareAndSet(false, true)) {
                         updateMessage(assistantMessage.getId(), answer.toString(), "CANCELLED", null);
                     }
@@ -180,6 +185,7 @@ public class ChatServiceImpl implements ChatService {
     }
 
     private List<Message> promptMessages(long conversationId) {
+        // SQL 先倒序取最近 N 条以避免全表加载，再恢复为模型需要的时间正序。
         List<ChatMessage> stored = new ArrayList<>(messageMapper.selectList(new LambdaQueryWrapper<ChatMessage>()
                 .eq(ChatMessage::getConversationId, conversationId)
                 .eq(ChatMessage::getStatus, "COMPLETED")

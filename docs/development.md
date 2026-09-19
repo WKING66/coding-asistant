@@ -54,7 +54,7 @@
 
 ## 3. 后端模块
 
-后端按业务能力分包，不建立无实际用途的多模块 Maven 工程：
+后端按单体三层架构分包，不建立无实际用途的多模块 Maven 工程：
 
 ```text
 com.codingassistant
@@ -88,7 +88,7 @@ Tailwind 负责布局和视觉，Element Plus 只负责复杂交互组件。禁�
 
 ## 5. API 约定
 
-已实现接口由 Swagger 自动生成，访问方式见[Swagger 接口文档](api.md)。本节保留整体协议及后续流式接口约定。
+已实现接口由 Swagger 自动生成，完整用途、示例和错误码见 [API 接口文档](api.md)。本节保留整体协议约定。
 
 - 基础路径：`/api`
 - JSON 响应：`application/json`
@@ -107,17 +107,17 @@ Tailwind 负责布局和视觉，Element Plus 只负责复杂交互组件。禁�
 流式聊天事件：
 
 ```text
-event: message
-data: {"messageId":1,"delta":"..."}
+event: meta
+data: {"conversationId":1,"userMessageId":1,"assistantMessageId":2,"model":"GPT"}
 
-event: usage
-data: {"promptTokens":10,"completionTokens":20}
+event: delta
+data: {"content":"..."}
 
 event: done
 data: {"messageId":1}
 
 event: error
-data: {"code":"MODEL_ERROR","message":"..."}
+data: {"messageId":2,"message":"模型生成失败，请稍后重试"}
 ```
 
 前端使用 `AbortController` 停止生成，后端在连接取消后向上游传播取消信号。
@@ -133,7 +133,7 @@ data: {"code":"MODEL_ERROR","message":"..."}
 
 ## 7. AI 模型接入
 
-使用 Spring AI 统一模型抽象。模型配置从 MySQL 读取，按配置版本缓存运行时客户端；配置变化时主动失效缓存。
+使用 Spring AI 统一模型抽象。模型配置从 MySQL 读取，每次请求按当前配置创建运行时客户端，确保启停、密钥和参数修改立即生效；确认客户端创建成为性能瓶颈后再引入有失效策略的缓存。
 
 第一版实现：
 
@@ -217,7 +217,15 @@ Runner 最低限制：
 5. 受限代码 Runner 与运行结果展示。
 6. 安全检查、Linux 部署、端到端验收。
 
-## 13. 质量门槛
+## 13. 注释与接口文档规范
+
+- 对事务边界、异步/响应式生命周期、安全校验、上下文裁剪、协议转换等非显然逻辑说明“为什么这样做”。
+- 公共 Service 方法和跨层协议需要简短 Javadoc；实体字段、简单 CRUD、显而易见的赋值不写重复注释。
+- 临时限制必须说明当前上限和后续升级条件，不能只留下没有原因的魔法数字。
+- 新增或修改 Controller 时同步维护 Swagger `summary`、必要的 `description`、请求字段说明和 `docs/api.md`。
+- SSE、文件下载等非普通 JSON 接口必须给出完整事件或响应示例。
+
+## 14. 质量门槛
 
 - 后端：`mvn test`。
 - 前端：`pnpm typecheck`、`pnpm test`、`pnpm build`。

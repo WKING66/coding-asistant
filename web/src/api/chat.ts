@@ -34,6 +34,7 @@ export interface ChatStreamEvent {
   message?: string
 }
 
+// 组件只消费具名事件，鉴权、请求和分块 SSE 解析统一留在 API 层。
 export const chatApi = {
   conversations: () => request<ConversationSummary[]>('/conversations'),
   conversation: (id: number) => request<ConversationDetail>(`/conversations/${id}`),

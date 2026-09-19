@@ -11,10 +11,15 @@ import org.springframework.beans.BeanUtils;
 import java.util.List;
 
 public interface ModelConfigService {
+    /** 查询管理端可见的全部服务商及模型，密钥只返回是否已配置。 */
     List<ProviderView> listProviders();
+    /** 查询普通用户可选择的已启用模型。 */
     List<AvailableModel> listAvailableModels();
+    /** 新增或更新模型服务商。 */
     ProviderView saveProvider(Long id, ProviderInput input);
+    /** 新增或更新指定服务商下的模型。 */
     ModelView saveModel(Long id, long providerId, ModelInput input);
+    /** 使用当前配置发起一次真实的最小模型调用。 */
     ConnectionTest testModel(long providerId, long modelId);
 
     @Getter @Setter @NoArgsConstructor
