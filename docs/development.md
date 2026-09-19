@@ -12,7 +12,7 @@
 - Spring Boot 4.1.x
 - Spring AI 2.0.x
 - Spring MVC + WebClient/Reactor
-- Sa-Token + Redis
+- Sa-Token + Redis 7+
 - MyBatis-Plus
 - MySQL 8
 - Maven
@@ -192,6 +192,7 @@ Runner 最低限制：
 - 生产环境通过部署平台或环境变量注入。
 - Spring Boot 默认使用 `dev` profile；生产环境必须显式设置 `SPRING_PROFILES_ACTIVE=prod`。
 - `application-prod.yml` 不提供数据库或 Redis 凭据默认值，生产启动时必须通过环境变量注入。
+- 邮箱注册依赖 SMTP；生产环境通过 `MAIL_HOST`、`MAIL_USERNAME`、`MAIL_PASSWORD` 等环境变量注入，后续管理后台 SMTP 配置完成后迁移到加密数据库配置。
 - 模型 API Key 和 SMTP 密码使用 AES-GCM 加密，主密钥不进入数据库。
 
 ## 11. Git 工作流

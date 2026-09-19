@@ -5,12 +5,12 @@ spring:
     datasource:
         url: ${MYSQL_URL:jdbc:mysql://localhost:13306/coding_assistant?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai}
         username: ${MYSQL_USER:root}
-        password: ${MYSQL_PASSWORD}
+        password: ${MYSQL_PASSWORD:123456}
     data:
         redis:
             host: ${REDIS_HOST:localhost}
             port: ${REDIS_PORT:6379}
-            password: ${REDIS_PASSWORD:}
+            password: ${REDIS_PASSWORD:123456}
 
 server:
     port: ${SERVER_PORT:9123}

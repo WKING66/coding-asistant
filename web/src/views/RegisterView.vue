@@ -3,12 +3,13 @@ import { reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { authApi } from '@/api/auth'
-import { setToken } from '@/api/http'
+import { useAuthStore } from '@/stores/auth'
 
 const form = reactive({ email: '', code: '', password: '' })
 const sending = ref(false)
 const submitting = ref(false)
 const router = useRouter()
+const auth = useAuthStore()
 
 async function sendCode() {
   sending.value = true
@@ -25,8 +26,7 @@ async function sendCode() {
 async function submit() {
   submitting.value = true
   try {
-    const result = await authApi.register(form.email, form.password, form.code)
-    setToken(result.token)
+    await auth.register(form.email, form.password, form.code)
     await router.replace('/chat')
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '注册失败')

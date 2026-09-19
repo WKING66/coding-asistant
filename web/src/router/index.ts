@@ -29,6 +29,11 @@ const router = createRouter({
       meta: { requiresAuth: true, title: '对话' },
     },
     {
+      path: '/change-password',
+      component: () => import('@/views/ChangePasswordView.vue'),
+      meta: { requiresAuth: true, title: '修改密码' },
+    },
+    {
       path: '/admin/providers',
       component: () => import('@/views/AdminProvidersView.vue'),
       meta: { requiresAuth: true, requiresAdmin: true, title: '模型配置' },
@@ -42,8 +47,14 @@ router.beforeEach(async (to) => {
     return { path: '/login', query: { redirect: to.fullPath } }
   }
 
-  if (to.meta.requiresAdmin) {
+  if (to.meta.requiresAuth) {
     await auth.loadUser()
+    if (!auth.isLoggedIn) return { path: '/login', query: { redirect: to.fullPath } }
+    if (auth.user?.mustChangePassword && to.path !== '/change-password') return '/change-password'
+    if (!auth.user?.mustChangePassword && to.path === '/change-password') return '/chat'
+  }
+
+  if (to.meta.requiresAdmin) {
     if (!auth.isAdmin) return '/chat'
   }
 

@@ -28,6 +28,11 @@ export const authApi = {
       method: 'POST',
       body: JSON.stringify({ email, password, code }),
     }),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    request<CurrentUser>('/auth/password', {
+      method: 'POST',
+      body: JSON.stringify({ currentPassword, newPassword }),
+    }),
   me: () => request<CurrentUser>('/auth/me'),
   logout: () => request<void>('/auth/logout', { method: 'POST' }),
 }

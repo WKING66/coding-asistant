@@ -5,6 +5,11 @@ spring:
         default: dev
     jackson:
         default-property-inclusion: non_null
+    mail:
+        properties:
+            "[mail.smtp.connectiontimeout]": 5000
+            "[mail.smtp.timeout]": 5000
+            "[mail.smtp.writetimeout]": 5000
 
 sa-token:
     token-name: Authorization

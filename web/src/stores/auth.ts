@@ -16,6 +16,17 @@ export const useAuthStore = defineStore('auth', () => {
     setToken(result.token)
   }
 
+  async function register(email: string, password: string, code: string) {
+    const result = await authApi.register(email, password, code)
+    token.value = result.token
+    user.value = result.user
+    setToken(result.token)
+  }
+
+  async function changePassword(currentPassword: string, newPassword: string) {
+    user.value = await authApi.changePassword(currentPassword, newPassword)
+  }
+
   async function loadUser() {
     if (!token.value || user.value) return
     try {
@@ -39,5 +50,5 @@ export const useAuthStore = defineStore('auth', () => {
     setToken(null)
   }
 
-  return { user, token, isLoggedIn, isAdmin, login, loadUser, logout, clear }
+  return { user, token, isLoggedIn, isAdmin, login, register, changePassword, loadUser, logout, clear }
 })
