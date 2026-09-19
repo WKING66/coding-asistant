@@ -58,17 +58,17 @@
 
 ```text
 com.codingassistant
-├── auth             注册、登录、验证码
-├── user             用户和角色
-├── chat             会话、消息、流式生成
-├── model            服务商与模型配置
-├── execution        代码提取、任务和结果
-├── mail             SMTP 配置与邮件发送
-├── common           统一响应、异常、基础配置
-└── system           健康状态
+├── controller       HTTP 接口与参数校验
+├── service          业务接口
+│   └── impl         业务实现
+├── mapper           MyBatis-Plus 数据访问
+├── entity           数据库实体
+├── config           框架与安全配置
+├── common           统一响应和异常处理
+└── util             密码哈希、密钥加解密等工具
 ```
 
-Controller 只处理协议和校验，业务规则放在 Service，Mapper 只负责数据访问。简单 CRUD 不额外创建无意义接口和实现类。
+项目采用单体三层架构：Controller 只处理协议和校验，Service/ServiceImpl 承载业务规则，Mapper 作为数据访问层，Entity 对应数据库表；不再按业务功能拆顶级包。
 
 ## 4. 前端结构
 
