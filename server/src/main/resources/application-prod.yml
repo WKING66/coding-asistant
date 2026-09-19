@@ -29,3 +29,6 @@ springdoc:
         enabled: ${SWAGGER_ENABLED:false}
     swagger-ui:
         enabled: ${SWAGGER_ENABLED:false}
+
+app:
+    encryption-key: ${CONFIG_ENCRYPTION_KEY}

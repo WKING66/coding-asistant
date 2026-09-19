@@ -14,3 +14,6 @@ spring:
 
 server:
     port: ${SERVER_PORT:9123}
+
+app:
+    encryption-key: ${CONFIG_ENCRYPTION_KEY:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=}
