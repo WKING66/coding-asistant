@@ -43,7 +43,8 @@
 │   └── mysql/              初始化及升级 SQL
 ├── docs/
 │   ├── requirements.md
-│   └── development.md
+│   ├── development.md
+│   └── api.md
 ├── docker-compose.yml
 └── .env.example
 ```
@@ -85,6 +86,8 @@ src/
 Tailwind 负责布局和视觉，Element Plus 只负责复杂交互组件。禁止在页面组件中直接调用 `fetch`。
 
 ## 5. API 约定
+
+已实现接口、请求字段、响应示例和错误码见[接口文档](api.md)。本节保留整体协议及后续流式接口约定。
 
 - 基础路径：`/api`
 - JSON 响应：`application/json`

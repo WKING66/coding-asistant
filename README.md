@@ -24,4 +24,4 @@ docs/            需求与开发文档
 
 生产环境必须设置 `SPRING_PROFILES_ACTIVE=prod`，数据库和 Redis 连接信息全部通过环境变量注入；缺少必需变量时应用将拒绝启动。
 
-详细说明见 [开发文档](docs/development.md)。
+详细说明见 [需求文档](docs/requirements.md)、[开发文档](docs/development.md)和[接口文档](docs/api.md)。
