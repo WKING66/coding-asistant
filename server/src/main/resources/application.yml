@@ -1,20 +1,10 @@
 spring:
     application:
         name: coding-assistant-server
-    datasource:
-        url: ${MYSQL_URL:jdbc:mysql://localhost:3306/coding_assistant?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai}
-        username: ${MYSQL_USER:coding_assistant}
-        password: ${MYSQL_PASSWORD}
-    data:
-        redis:
-            host: ${REDIS_HOST:localhost}
-            port: ${REDIS_PORT:6379}
-            password: ${REDIS_PASSWORD:}
+    profiles:
+        default: dev
     jackson:
         default-property-inclusion: non_null
-
-server:
-    port: ${SERVER_PORT:8080}
 
 sa-token:
     token-name: Authorization

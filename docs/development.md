@@ -190,6 +190,8 @@ Runner 最低限制：
 - 仓库只提交 `.env.example`。
 - 本地密码和密钥放在未跟踪的 `.env`。
 - 生产环境通过部署平台或环境变量注入。
+- Spring Boot 默认使用 `dev` profile；生产环境必须显式设置 `SPRING_PROFILES_ACTIVE=prod`。
+- `application-prod.yml` 不提供数据库或 Redis 凭据默认值，生产启动时必须通过环境变量注入。
 - 模型 API Key 和 SMTP 密码使用 AES-GCM 加密，主密钥不进入数据库。
 
 ## 11. Git 工作流

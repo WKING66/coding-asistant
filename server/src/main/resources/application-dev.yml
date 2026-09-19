@@ -1,0 +1,16 @@
+spring:
+    config:
+        activate:
+            on-profile: dev
+    datasource:
+        url: ${MYSQL_URL:jdbc:mysql://localhost:13306/coding_assistant?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai}
+        username: ${MYSQL_USER:root}
+        password: ${MYSQL_PASSWORD}
+    data:
+        redis:
+            host: ${REDIS_HOST:localhost}
+            port: ${REDIS_PORT:6379}
+            password: ${REDIS_PASSWORD:}
+
+server:
+    port: ${SERVER_PORT:9123}

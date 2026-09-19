@@ -1,0 +1,16 @@
+spring:
+    config:
+        activate:
+            on-profile: prod
+    datasource:
+        url: ${MYSQL_URL}
+        username: ${MYSQL_USER}
+        password: ${MYSQL_PASSWORD}
+    data:
+        redis:
+            host: ${REDIS_HOST}
+            port: ${REDIS_PORT}
+            password: ${REDIS_PASSWORD}
+
+server:
+    port: ${SERVER_PORT:8080}
