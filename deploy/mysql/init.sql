@@ -1,3 +1,9 @@
+CREATE DATABASE IF NOT EXISTS coding_assistant
+    CHARACTER SET utf8mb4
+    COLLATE utf8mb4_0900_ai_ci;
+
+USE coding_assistant;
+
 SET NAMES utf8mb4;
 
 CREATE TABLE IF NOT EXISTS app_user (

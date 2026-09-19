@@ -2,6 +2,13 @@
 .env
 .env.*
 !.env.example
+.secrets/
+deploy/mysql/local-data.sql
+deploy/mysql/production-admin.sql
+server/src/main/resources/application-local.yml
+*.pem
+*.p12
+*.jks
 
 # Java
 server/target/

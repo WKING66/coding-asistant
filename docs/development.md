@@ -63,7 +63,7 @@ com.codingassistant
 ├── execution        代码提取、任务和结果
 ├── mail             SMTP 配置与邮件发送
 ├── common           统一响应、异常、基础配置
-└── system           健康状态和管理员初始化
+└── system           健康状态
 ```
 
 Controller 只处理协议和校验，业务规则放在 Service，Mapper 只负责数据访问。简单 CRUD 不额外创建无意义接口和实现类。
@@ -116,7 +116,7 @@ data: {"code":"MODEL_ERROR","message":"..."}
 
 - Sa-Token 使用 Redis DAO 保存会话。
 - 注册接口固定创建 `USER`，不绑定客户端提交的角色。
-- 初始管理员从 `APP_ADMIN_EMAIL` 和 `APP_ADMIN_PASSWORD` 读取，仅在不存在管理员时创建。
+- 初始管理员由被 Git 忽略的数据库私有种子 SQL 写入，首次登录后必须修改密码。
 - 密码通过 BCrypt 保存。
 - 普通接口全局校验登录；管理接口额外校验 `ADMIN` 角色。
 - 路由守卫只改善前端体验，不能替代后端授权。
@@ -134,7 +134,11 @@ data: {"code":"MODEL_ERROR","message":"..."}
 
 ## 8. 数据库
 
-当前不使用 Flyway。全新环境执行 `deploy/mysql/init.sql`；已有环境的变更 SQL 放在 `deploy/mysql/upgrade/` 并由发布步骤显式执行。
+当前不使用 Flyway。全新环境执行 `deploy/mysql/init.sql`，该脚本负责创建并切换到 `coding_assistant` 数据库以及创建表；已有环境的变更 SQL 放在 `deploy/mysql/upgrade/` 并由发布步骤显式执行。
+
+本地开发复制 `deploy/mysql/local-data.example.sql` 为被 Git 忽略的 `local-data.sql`，填入本地数据库密码、管理员邮箱和 BCrypt 密码哈希后执行。初始管理员通过 `must_change_password` 强制首次登录修改密码。仓库不保存可用凭据。
+
+生产部署只自动执行 `init.sql`。部署人员需要另行执行被 Git 忽略的 `production-admin.sql`，写入真实管理员邮箱和部署专用 BCrypt 密码哈希；不得复用本地凭据。
 
 限制：Docker 初始化脚本只对空数据目录执行，不能升级已有数据库。出现第二套长期环境或首次正式表结构升级时重新评估 Flyway。
 
