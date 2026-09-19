@@ -73,7 +73,7 @@ public class AuthService {
         }
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public LoginResult register(String rawEmail, String password, String code) {
         String email = normalizeEmail(rawEmail);
         validatePassword(password);

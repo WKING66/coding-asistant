@@ -5,6 +5,19 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.codingassistant.common.ApiException;
 import com.codingassistant.model.mapper.ModelConfigMapper;
 import com.codingassistant.model.mapper.ModelProviderMapper;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+import org.springframework.beans.BeanUtils;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -43,17 +56,16 @@ public class ModelConfigService {
     }
 
     public ProviderView saveProvider(Long id, ProviderInput input) {
-        validateUrl(input.baseUrl());
-        if (!PROVIDER_TYPES.contains(input.providerType())) {
+        validateUrl(input.getBaseUrl());
+        if (!PROVIDER_TYPES.contains(input.getProviderType())) {
             throw new ApiException(1001, HttpStatus.BAD_REQUEST, "服务商类型不正确");
         }
         ModelProvider provider = id == null ? new ModelProvider() : requireProvider(id);
-        provider.setName(input.name().trim());
-        provider.setProviderType(input.providerType());
-        provider.setBaseUrl(input.baseUrl().trim().replaceAll("/+$", ""));
-        provider.setEnabled(input.enabled());
-        if (input.apiKey() != null && !input.apiKey().isBlank()) {
-            provider.setApiKeyCiphertext(secretCipher.encrypt(input.apiKey().trim()));
+        BeanUtils.copyProperties(input, provider, "apiKey");
+        provider.setName(input.getName().trim());
+        provider.setBaseUrl(input.getBaseUrl().trim().replaceAll("/+$", ""));
+        if (input.getApiKey() != null && !input.getApiKey().isBlank()) {
+            provider.setApiKeyCiphertext(secretCipher.encrypt(input.getApiKey().trim()));
         }
         try {
             if (id == null) providerMapper.insert(provider); else providerMapper.updateById(provider);
@@ -63,23 +75,18 @@ public class ModelConfigService {
         return view(provider);
     }
 
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public ModelView saveModel(Long id, long providerId, ModelInput input) {
         requireProvider(providerId);
         ModelConfig model = id == null ? new ModelConfig() : requireModel(id);
         if (id != null && !model.getProviderId().equals(providerId)) {
             throw new ApiException(1001, HttpStatus.BAD_REQUEST, "模型不属于该服务商");
         }
+        BeanUtils.copyProperties(input, model);
         model.setProviderId(providerId);
-        model.setModelName(input.modelName().trim());
-        model.setDisplayName(input.displayName().trim());
-        model.setTemperature(input.temperature());
-        model.setMaxOutputTokens(input.maxOutputTokens());
-        model.setConnectTimeoutSeconds(input.connectTimeoutSeconds());
-        model.setReadTimeoutSeconds(input.readTimeoutSeconds());
-        model.setEnabled(input.enabled());
-        model.setDefaultModel(input.isDefault());
-        if (input.isDefault()) {
+        model.setModelName(input.getModelName().trim());
+        model.setDisplayName(input.getDisplayName().trim());
+        if (input.getDefaultModel()) {
             modelMapper.update(null, new LambdaUpdateWrapper<ModelConfig>().set(ModelConfig::isDefaultModel, false));
         }
         try {
@@ -94,8 +101,11 @@ public class ModelConfigService {
         List<ModelView> models = modelMapper.selectList(new LambdaQueryWrapper<ModelConfig>()
                         .eq(ModelConfig::getProviderId, provider.getId()).orderByAsc(ModelConfig::getDisplayName))
                 .stream().map(ModelView::from).toList();
-        return new ProviderView(provider.getId(), provider.getName(), provider.getProviderType(), provider.getBaseUrl(),
-                provider.getApiKeyCiphertext() != null, provider.isEnabled(), models);
+        ProviderView view = new ProviderView();
+        BeanUtils.copyProperties(provider, view);
+        view.setApiKeyConfigured(provider.getApiKeyCiphertext() != null);
+        view.setModels(models);
+        return view;
     }
 
     private ModelProvider requireProvider(long id) {
@@ -119,18 +129,55 @@ public class ModelConfigService {
         }
     }
 
-    public record ProviderInput(String name, String providerType, String baseUrl, String apiKey, boolean enabled) {}
-    public record ModelInput(String modelName, String displayName, Double temperature, Integer maxOutputTokens,
-                             int connectTimeoutSeconds, int readTimeoutSeconds, boolean enabled, boolean isDefault) {}
-    public record ProviderView(Long id, String name, String providerType, String baseUrl,
-                               boolean apiKeyConfigured, boolean enabled, List<ModelView> models) {}
-    public record ModelView(Long id, Long providerId, String modelName, String displayName, Double temperature,
-                            Integer maxOutputTokens, int connectTimeoutSeconds, int readTimeoutSeconds,
-                            boolean enabled, boolean isDefault) {
+    @Getter @Setter @NoArgsConstructor
+    public static class ProviderInput {
+        @NotBlank @Size(max = 100) private String name;
+        @NotBlank @Pattern(regexp = "OPENAI_COMPATIBLE|OLLAMA") private String providerType;
+        @NotBlank @Size(max = 500) private String baseUrl;
+        @Size(max = 2000) private String apiKey;
+        private boolean enabled;
+    }
+
+    @Getter @Setter @NoArgsConstructor
+    public static class ModelInput {
+        @NotBlank @Size(max = 150) private String modelName;
+        @NotBlank @Size(max = 150) private String displayName;
+        @DecimalMin("0.0") @DecimalMax("2.0") private Double temperature;
+        @Min(1) private Integer maxOutputTokens;
+        @Min(1) @Max(300) private int connectTimeoutSeconds;
+        @Min(1) @Max(1800) private int readTimeoutSeconds;
+        private boolean enabled;
+        @NotNull @JsonProperty("isDefault") private Boolean defaultModel;
+    }
+
+    @Getter @Setter @NoArgsConstructor
+    public static class ProviderView {
+        private Long id;
+        private String name;
+        private String providerType;
+        private String baseUrl;
+        private boolean apiKeyConfigured;
+        private boolean enabled;
+        private List<ModelView> models;
+    }
+
+    @Getter @Setter @NoArgsConstructor
+    public static class ModelView {
+        private Long id;
+        private Long providerId;
+        private String modelName;
+        private String displayName;
+        private Double temperature;
+        private Integer maxOutputTokens;
+        private int connectTimeoutSeconds;
+        private int readTimeoutSeconds;
+        private boolean enabled;
+        @JsonProperty("isDefault") private boolean defaultModel;
+
         static ModelView from(ModelConfig model) {
-            return new ModelView(model.getId(), model.getProviderId(), model.getModelName(), model.getDisplayName(),
-                    model.getTemperature(), model.getMaxOutputTokens(), model.getConnectTimeoutSeconds(),
-                    model.getReadTimeoutSeconds(), model.isEnabled(), model.isDefaultModel());
+            ModelView view = new ModelView();
+            BeanUtils.copyProperties(model, view);
+            return view;
         }
     }
     public record AvailableModel(Long id, String displayName, String providerName, boolean isDefault) {}
