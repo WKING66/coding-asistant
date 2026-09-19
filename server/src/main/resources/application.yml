@@ -1,0 +1,44 @@
+spring:
+    application:
+        name: coding-assistant-server
+    datasource:
+        url: ${MYSQL_URL:jdbc:mysql://localhost:3306/coding_assistant?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai}
+        username: ${MYSQL_USER:coding_assistant}
+        password: ${MYSQL_PASSWORD:change-me}
+    data:
+        redis:
+            host: ${REDIS_HOST:localhost}
+            port: ${REDIS_PORT:6379}
+            password: ${REDIS_PASSWORD:change-redis-password}
+    jackson:
+        default-property-inclusion: non_null
+
+server:
+    port: ${SERVER_PORT:8080}
+
+sa-token:
+    token-name: Authorization
+    token-prefix: Bearer
+    timeout: 604800
+    active-timeout: 7200
+    is-concurrent: true
+    is-share: false
+    is-log: false
+    is-print: false
+
+mybatis-plus:
+    configuration:
+        map-underscore-to-camel-case: true
+    global-config:
+        banner: false
+
+management:
+    endpoints:
+        web:
+            exposure:
+                include: health,info
+
+app:
+    admin:
+        email: ${APP_ADMIN_EMAIL:}
+        password: ${APP_ADMIN_PASSWORD:}

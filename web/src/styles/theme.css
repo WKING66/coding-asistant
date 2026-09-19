@@ -1,0 +1,22 @@
+:root {
+  --app-bg: #ffffff;
+  --app-sidebar: #f7f7f8;
+  --app-surface: #ffffff;
+  --app-text: #18181b;
+  --app-muted: #71717a;
+  --app-border: #e4e4e7;
+  --app-accent: #2563eb;
+  --el-color-primary: #2563eb;
+  --el-border-radius-base: 10px;
+}
+
+html.dark {
+  --app-bg: #212121;
+  --app-sidebar: #171717;
+  --app-surface: #2f2f2f;
+  --app-text: #f4f4f5;
+  --app-muted: #a1a1aa;
+  --app-border: #3f3f46;
+  --app-accent: #60a5fa;
+  --el-color-primary: #60a5fa;
+}
