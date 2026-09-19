@@ -27,6 +27,11 @@ mybatis-plus:
     global-config:
         banner: false
 
+springdoc:
+    swagger-ui:
+        path: /swagger-ui.html
+        display-request-duration: true
+
 management:
     endpoints:
         web:

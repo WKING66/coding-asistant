@@ -2,6 +2,9 @@ package com.codingassistant.auth;
 
 import cn.dev33.satoken.stp.StpUtil;
 import com.codingassistant.common.ApiResponse;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
@@ -16,6 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/auth")
+@Tag(name = "认证")
 public class AuthController {
 
     private final AuthService authService;
@@ -25,6 +29,7 @@ public class AuthController {
     }
 
     @PostMapping("/email-code")
+    @Operation(summary = "发送邮箱注册验证码")
     public ApiResponse<Void> sendRegistrationCode(@Valid @RequestBody EmailRequest request,
                                                    HttpServletRequest servletRequest) {
         authService.sendRegistrationCode(request.email(), servletRequest.getRemoteAddr());
@@ -32,26 +37,31 @@ public class AuthController {
     }
 
     @PostMapping("/register")
+    @Operation(summary = "邮箱验证码注册")
     public ApiResponse<AuthService.LoginResult> register(@Valid @RequestBody RegisterRequest request) {
         return ApiResponse.ok(authService.register(request.email(), request.password(), request.code()));
     }
 
     @PostMapping("/login")
+    @Operation(summary = "邮箱密码登录")
     public ApiResponse<AuthService.LoginResult> login(@Valid @RequestBody LoginRequest request) {
         return ApiResponse.ok(authService.login(request.email(), request.password()));
     }
 
     @GetMapping("/me")
+    @Operation(summary = "获取当前用户", security = @SecurityRequirement(name = "bearerAuth"))
     public ApiResponse<AuthService.CurrentUser> me() {
         return ApiResponse.ok(authService.currentUser());
     }
 
     @PostMapping("/password")
+    @Operation(summary = "修改当前用户密码", security = @SecurityRequirement(name = "bearerAuth"))
     public ApiResponse<AuthService.CurrentUser> changePassword(@Valid @RequestBody ChangePasswordRequest request) {
         return ApiResponse.ok(authService.changePassword(request.currentPassword(), request.newPassword()));
     }
 
     @PostMapping("/logout")
+    @Operation(summary = "退出登录", security = @SecurityRequirement(name = "bearerAuth"))
     public ApiResponse<Void> logout() {
         StpUtil.logout();
         return ApiResponse.ok(null);

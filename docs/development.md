@@ -44,7 +44,8 @@
 ├── docs/
 │   ├── requirements.md
 │   ├── development.md
-│   └── api.md
+│   ├── api.md
+│   └── roadmap.md
 ├── docker-compose.yml
 └── .env.example
 ```
@@ -87,7 +88,7 @@ Tailwind 负责布局和视觉，Element Plus 只负责复杂交互组件。禁�
 
 ## 5. API 约定
 
-已实现接口、请求字段、响应示例和错误码见[接口文档](api.md)。本节保留整体协议及后续流式接口约定。
+已实现接口由 Swagger 自动生成，访问方式见[Swagger 接口文档](api.md)。本节保留整体协议及后续流式接口约定。
 
 - 基础路径：`/api`
 - JSON 响应：`application/json`

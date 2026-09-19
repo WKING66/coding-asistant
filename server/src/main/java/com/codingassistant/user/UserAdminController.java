@@ -1,6 +1,9 @@
 package com.codingassistant.user;
 
 import com.codingassistant.common.ApiResponse;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Max;
@@ -21,6 +24,8 @@ import org.springframework.web.bind.annotation.RestController;
 @Validated
 @RestController
 @RequestMapping("/api/admin/users")
+@Tag(name = "管理员－用户管理")
+@SecurityRequirement(name = "bearerAuth")
 public class UserAdminController {
 
     private final UserAdminService userAdminService;
@@ -30,6 +35,7 @@ public class UserAdminController {
     }
 
     @GetMapping
+    @Operation(summary = "分页查询用户")
     public ApiResponse<UserAdminService.UserPage> list(
             @RequestParam(defaultValue = "1") @Min(1) int page,
             @RequestParam(defaultValue = "20") @Min(1) @Max(100) int pageSize,
@@ -38,11 +44,13 @@ public class UserAdminController {
     }
 
     @PostMapping("/admins")
+    @Operation(summary = "创建管理员")
     public ApiResponse<UserAdminService.UserSummary> createAdmin(@Valid @RequestBody CreateAdminRequest request) {
         return ApiResponse.ok(userAdminService.createAdmin(request.email(), request.password()));
     }
 
     @PatchMapping("/{id}/status")
+    @Operation(summary = "启用或禁用普通用户")
     public ApiResponse<UserAdminService.UserSummary> updateStatus(@PathVariable @Min(1) long id,
                                                                   @Valid @RequestBody StatusRequest request) {
         return ApiResponse.ok(userAdminService.updateStatus(id, request.status()));
