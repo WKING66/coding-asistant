@@ -34,6 +34,11 @@ const router = createRouter({
       meta: { requiresAuth: true, title: '修改密码' },
     },
     {
+      path: '/admin/users',
+      component: () => import('@/views/AdminUsersView.vue'),
+      meta: { requiresAuth: true, requiresAdmin: true, title: '用户管理' },
+    },
+    {
       path: '/admin/providers',
       component: () => import('@/views/AdminProvidersView.vue'),
       meta: { requiresAuth: true, requiresAdmin: true, title: '模型配置' },

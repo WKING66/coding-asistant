@@ -19,5 +19,7 @@ public class SaTokenConfig implements WebMvcConfigurer {
                         "/api/auth/register",
                         "/api/auth/login"
                 );
+        registry.addInterceptor(new SaInterceptor(handler -> StpUtil.checkRole("ADMIN")))
+                .addPathPatterns("/api/admin/**");
     }
 }

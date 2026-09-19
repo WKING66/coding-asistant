@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { EditPen, Menu, Promotion } from '@element-plus/icons-vue'
+import { useAuthStore } from '@/stores/auth'
 
 const draft = ref('')
 const sidebarOpen = ref(false)
+const auth = useAuthStore()
 </script>
 
 <template>
@@ -18,7 +20,7 @@ const sidebarOpen = ref(false)
       </button>
       <div class="mt-6 px-2 text-xs font-medium text-[var(--app-muted)]">最近对话</div>
       <div class="flex flex-1 items-center justify-center text-sm text-[var(--app-muted)]">暂无会话</div>
-      <router-link class="rounded-lg px-3 py-2 text-sm hover:bg-black/5 dark:hover:bg-white/5" to="/admin/providers">
+      <router-link v-if="auth.isAdmin" class="rounded-lg px-3 py-2 text-sm hover:bg-black/5 dark:hover:bg-white/5" to="/admin/users">
         管理后台
       </router-link>
     </aside>
