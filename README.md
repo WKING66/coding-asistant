@@ -13,7 +13,7 @@ docs/            需求与开发文档
 
 ## 本地开发
 
-1. 在本机安装并启动 MySQL 8 和 Redis 7（旧版 Redis 3.x 不受支持）。
+1. 在本机安装并启动 MySQL 8 和 Redis（本地兼容 Redis 3.2+，生产环境使用 Redis 7.4）。
 2. 使用 MySQL 管理员账号执行 `deploy/mysql/init.sql`。
 3. 复制 `deploy/mysql/local-data.example.sql` 为被 Git 忽略的 `local-data.sql`，填入本地数据库密码、管理员邮箱和 BCrypt 密码哈希后执行。
 4. 在 IDE 运行配置或终端中设置 `MYSQL_PASSWORD`；Redis 启用密码时再设置 `REDIS_PASSWORD`。需要测试邮箱注册时，再配置标准的 `SPRING_MAIL_*` 环境变量。开发环境默认启用 `dev` profile。

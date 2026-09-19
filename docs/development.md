@@ -12,7 +12,7 @@
 - Spring Boot 4.1.x
 - Spring AI 2.0.x
 - Spring MVC + WebClient/Reactor
-- Sa-Token + Redis 7+
+- Sa-Token 1.45 + Redis（兼容本地 Redis 3.2+，生产环境使用 Redis 7.4）
 - MyBatis-Plus
 - MySQL 8
 - Maven
