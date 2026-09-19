@@ -26,6 +26,7 @@ import java.util.Locale;
 @Service
 public class AuthServiceImpl implements AuthService {
 
+    // 邮箱冷却用于防重复发送，IP 窗口用于限制批量撞库；两层限制不能互相替代。
     private static final Duration CODE_TTL = Duration.ofMinutes(5);
     private static final Duration SEND_COOLDOWN = Duration.ofSeconds(60);
     private static final Duration IP_WINDOW = Duration.ofMinutes(10);
@@ -72,6 +73,7 @@ public class AuthServiceImpl implements AuthService {
         try {
             sendCodeEmail(email, code);
         } catch (RuntimeException exception) {
+            // 邮件未发出时撤销验证码和冷却键，允许用户修复配置后立即重试。
             redis.delete(codeKey);
             redis.delete(cooldownKey);
             throw new ApiException(1007, HttpStatus.SERVICE_UNAVAILABLE, "邮件服务暂不可用");
@@ -106,6 +108,7 @@ public class AuthServiceImpl implements AuthService {
     @Override
     public LoginResult login(String rawEmail, String password) {
         AppUser user = findByEmail(normalizeEmail(rawEmail));
+        // 未注册邮箱与密码错误返回同一消息，避免接口泄露账号是否存在。
         if (user == null || !passwordHasher.matches(password, user.getPasswordHash())) {
             throw new ApiException(1003, HttpStatus.UNAUTHORIZED, "邮箱或密码错误");
         }
@@ -165,10 +168,12 @@ public class AuthServiceImpl implements AuthService {
 
         String attemptsKey = "auth:register:attempts:" + email;
         Long attempts = redis.opsForValue().increment(attemptsKey);
+        // Redis 3.2 不支持原子 INCR+EXPIRE，这里仅在首次计数时补过期时间。
         if (attempts != null && attempts == 1) {
             redis.expire(attemptsKey, CODE_TTL);
         }
         if (attempts != null && attempts >= VERIFY_ATTEMPT_LIMIT) {
+            // 达到上限后删除验证码，即使攻击者随后猜中也必须重新发送。
             redis.delete(codeKey);
         }
         throw new ApiException(1005, HttpStatus.BAD_REQUEST, "验证码无效或已过期");
@@ -177,6 +182,7 @@ public class AuthServiceImpl implements AuthService {
     private void enforceIpLimit(String sourceIp) {
         String key = "auth:register:ip:" + sourceIp;
         Long count = redis.opsForValue().increment(key);
+        // 固定窗口从第一次请求开始计时；首版无需为低频验证码请求引入 Lua 脚本。
         if (count != null && count == 1) {
             redis.expire(key, IP_WINDOW);
         }

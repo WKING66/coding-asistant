@@ -5,6 +5,7 @@ import org.springframework.stereotype.Component;
 
 import java.nio.charset.StandardCharsets;
 
+/** 统一处理 BCrypt 的字节长度限制、哈希和安全失败匹配。 */
 @Component
 public class PasswordHasher {
 
@@ -27,6 +28,7 @@ public class PasswordHasher {
     }
 
     public void validate(String password) {
+        // BCrypt 只读取前 72 字节；按 UTF-8 字节校验可避免中文密码被静默截断。
         int bytes = password == null ? 0 : password.getBytes(StandardCharsets.UTF_8).length;
         if (bytes < 8 || bytes > MAX_BCRYPT_BYTES) {
             throw new IllegalArgumentException("密码长度必须为 8 至 72 个字节");

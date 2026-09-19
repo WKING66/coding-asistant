@@ -3,6 +3,7 @@ package com.codingassistant.controller;
 import com.codingassistant.common.ApiResponse;
 import com.codingassistant.service.ChatService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -36,14 +37,15 @@ public class ChatController {
     }
 
     @GetMapping
-    @Operation(summary = "查询当前用户会话")
+    @Operation(summary = "查询当前用户会话", description = "只返回当前用户的会话，并按最后更新时间倒序排列。")
     public ApiResponse<List<ChatService.ConversationSummary>> list() {
         return ApiResponse.ok(chatService.listConversations());
     }
 
     @GetMapping("/{id}")
-    @Operation(summary = "查询会话及消息")
-    public ApiResponse<ChatService.ConversationDetail> get(@PathVariable @Min(1) long id) {
+    @Operation(summary = "查询会话及消息", description = "返回当前用户拥有的会话及按创建顺序排列的持久化消息。")
+    public ApiResponse<ChatService.ConversationDetail> get(
+            @Parameter(description = "会话 ID", example = "12") @PathVariable @Min(1) long id) {
         return ApiResponse.ok(chatService.getConversation(id));
     }
 

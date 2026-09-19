@@ -70,6 +70,7 @@ public class ModelConfigServiceImpl implements ModelConfigService {
         BeanUtils.copyProperties(input, provider, "apiKey");
         provider.setName(input.getName().trim());
         provider.setBaseUrl(input.getBaseUrl().trim().replaceAll("/+$", ""));
+        // 编辑时空 Key 表示保留原密钥，避免管理端读取或回传密文。
         if (input.getApiKey() != null && !input.getApiKey().isBlank()) {
             provider.setApiKeyCiphertext(secretCipher.encrypt(input.getApiKey().trim()));
         }
@@ -94,6 +95,7 @@ public class ModelConfigServiceImpl implements ModelConfigService {
         model.setModelName(input.getModelName().trim());
         model.setDisplayName(input.getDisplayName().trim());
         if (input.getDefaultModel()) {
+            // 产品只允许一个全局默认模型，切换时清除其他服务商下的默认标记。
             modelMapper.update(null, new LambdaUpdateWrapper<ModelConfig>().set(ModelConfig::isDefaultModel, false));
         }
         try {

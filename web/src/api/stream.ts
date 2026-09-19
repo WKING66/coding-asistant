@@ -12,6 +12,7 @@ export async function postEventStream(
   handlers: StreamHandlers,
   signal?: AbortSignal,
 ): Promise<void> {
+  // EventSource 只支持 GET 且不能方便地携带 Bearer Token，因此使用 fetch 读取 POST SSE。
   const headers = authHeaders({
     Accept: 'text/event-stream',
     'Content-Type': 'application/json',
@@ -34,12 +35,14 @@ export async function postEventStream(
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
 
   try {
+    // parser 保留跨网络分块的半条事件，不能假设一次 read 就是一条 SSE。
     while (true) {
       const { done, value } = await reader.read()
       if (done) break
       parser.feed(value)
     }
   } finally {
+    // 正常完成、异常和 AbortController 取消都必须释放 reader 锁。
     reader.releaseLock()
   }
 }

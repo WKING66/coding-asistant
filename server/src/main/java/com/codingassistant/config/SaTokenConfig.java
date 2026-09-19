@@ -11,6 +11,7 @@ public class SaTokenConfig implements WebMvcConfigurer {
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
+        // 默认保护全部业务接口，只显式放行健康检查和注册登录入口。
         registry.addInterceptor(new SaInterceptor(handler -> StpUtil.checkLogin()))
                 .addPathPatterns("/api/**")
                 .excludePathPatterns(
@@ -19,6 +20,7 @@ public class SaTokenConfig implements WebMvcConfigurer {
                         "/api/auth/register",
                         "/api/auth/login"
                 );
+        // 前端路由守卫只改善体验，管理员权限必须在服务端再次校验。
         registry.addInterceptor(new SaInterceptor(handler -> StpUtil.checkRole("ADMIN")))
                 .addPathPatterns("/api/admin/**");
     }

@@ -1,6 +1,7 @@
 package com.codingassistant.service;
 
 import com.codingassistant.entity.AppUser;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 public interface AuthService {
     /** 校验邮箱和来源 IP 的频率限制后发送注册验证码。 */
@@ -16,11 +17,17 @@ public interface AuthService {
     /** 为 Sa-Token 权限检查查询用户角色。 */
     String role(long userId);
 
-    record CurrentUser(Long id, String email, String role, boolean mustChangePassword) {
+    record CurrentUser(
+            @Schema(description = "用户 ID", example = "1") Long id,
+            @Schema(description = "邮箱账号", example = "user@example.com") String email,
+            @Schema(description = "用户角色", allowableValues = {"USER", "ADMIN"}) String role,
+            @Schema(description = "是否必须先修改初始密码") boolean mustChangePassword) {
         public static CurrentUser from(AppUser user) {
             return new CurrentUser(user.getId(), user.getEmail(), user.getRole(), user.isMustChangePassword());
         }
     }
 
-    record LoginResult(String token, CurrentUser user) {}
+    record LoginResult(
+            @Schema(description = "用于 Authorization Bearer 的 Sa-Token") String token,
+            @Schema(description = "当前登录用户") CurrentUser user) {}
 }

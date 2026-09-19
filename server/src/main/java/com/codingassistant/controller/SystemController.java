@@ -16,7 +16,7 @@ import java.util.Map;
 public class SystemController {
 
     @GetMapping("/health")
-    @Operation(summary = "健康检查")
+    @Operation(summary = "健康检查", description = "公开接口，仅表示 Web 应用已启动，不检查外部模型连通性。")
     public ApiResponse<Map<String, Object>> health() {
         return ApiResponse.ok(Map.of(
                 "application", "coding-assistant-server",

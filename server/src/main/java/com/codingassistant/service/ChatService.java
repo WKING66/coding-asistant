@@ -1,5 +1,6 @@
 package com.codingassistant.service;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import reactor.core.publisher.Flux;
 
 import java.time.LocalDateTime;
@@ -19,13 +20,26 @@ public interface ChatService {
     record StreamEvent(String event, Map<String, Object> data) {
     }
 
-    record ConversationSummary(Long id, Long modelId, String title, LocalDateTime updatedAt) {
+    record ConversationSummary(
+            @Schema(description = "会话 ID") Long id,
+            @Schema(description = "最近一次使用的模型 ID") Long modelId,
+            @Schema(description = "会话标题") String title,
+            @Schema(description = "最后更新时间") LocalDateTime updatedAt) {
     }
 
-    record MessageView(Long id, String role, String content, String status, String errorMessage,
-                       LocalDateTime createdAt) {
+    record MessageView(
+                       @Schema(description = "消息 ID") Long id,
+                       @Schema(description = "消息角色", allowableValues = {"USER", "ASSISTANT"}) String role,
+                       @Schema(description = "消息原始 Markdown 内容") String content,
+                       @Schema(description = "生成状态", allowableValues = {"GENERATING", "COMPLETED", "FAILED", "CANCELLED"}) String status,
+                       @Schema(description = "失败原因；非失败消息不返回") String errorMessage,
+                       @Schema(description = "创建时间") LocalDateTime createdAt) {
     }
 
-    record ConversationDetail(Long id, Long modelId, String title, List<MessageView> messages) {
+    record ConversationDetail(
+            @Schema(description = "会话 ID") Long id,
+            @Schema(description = "最近一次使用的模型 ID") Long modelId,
+            @Schema(description = "会话标题") String title,
+            @Schema(description = "按创建顺序排列的消息") List<MessageView> messages) {
     }
 }

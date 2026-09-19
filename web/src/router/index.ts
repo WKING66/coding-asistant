@@ -55,11 +55,13 @@ router.beforeEach(async (to) => {
   if (to.meta.requiresAuth) {
     await auth.loadUser()
     if (!auth.isLoggedIn) return { path: '/login', query: { redirect: to.fullPath } }
+    // 初始管理员在完成改密前不能进入其他业务页面。
     if (auth.user?.mustChangePassword && to.path !== '/change-password') return '/change-password'
     if (!auth.user?.mustChangePassword && to.path === '/change-password') return '/chat'
   }
 
   if (to.meta.requiresAdmin) {
+    // 这里只负责导航体验，真正的 ADMIN 校验仍由后端 Sa-Token 拦截器完成。
     if (!auth.isAdmin) return '/chat'
   }
 

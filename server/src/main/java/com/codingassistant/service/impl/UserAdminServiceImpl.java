@@ -73,6 +73,7 @@ public class UserAdminServiceImpl implements UserAdminService {
         user.setStatus(status);
         userMapper.updateById(user);
         if ("DISABLED".equals(status)) {
+            // 禁用必须立即作用于已有 Token，不能只阻止下一次登录。
             StpUtil.logout(id);
         }
         return UserSummary.from(user);

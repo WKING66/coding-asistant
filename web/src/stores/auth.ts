@@ -28,6 +28,7 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function loadUser() {
+    // Token 存在但 Pinia 状态尚未恢复时才访问 /me，避免每次路由跳转重复请求。
     if (!token.value || user.value) return
     try {
       user.value = await authApi.me()
@@ -40,6 +41,7 @@ export const useAuthStore = defineStore('auth', () => {
     try {
       await authApi.logout()
     } finally {
+      // 即使服务端暂不可达，本地也必须退出，不能留下看似有效的登录状态。
       clear()
     }
   }

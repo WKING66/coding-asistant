@@ -40,9 +40,11 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
   }
 
   const response = await fetch(`${API_BASE}${path}`, { ...init, headers })
+  // 非 JSON 响应也统一转为 ApiError，避免业务组件分别处理代理页或空响应。
   const payload = (await response.json().catch(() => null)) as ApiEnvelope<T> | null
 
   if (!response.ok || !payload || payload.code !== 0) {
+    // 401 表示本地 Token 已不可用，立即清理可避免路由守卫反复请求失效会话。
     if (response.status === 401) setToken(null)
     throw new ApiError(
       response.status,

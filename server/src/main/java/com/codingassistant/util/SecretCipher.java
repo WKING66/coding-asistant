@@ -12,6 +12,7 @@ import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
 import java.util.Base64;
 
+/** 使用环境变量提供的主密钥加密数据库中的模型密钥等敏感配置。 */
 @Component
 public class SecretCipher {
     private static final int IV_BYTES = 12;
@@ -31,6 +32,7 @@ public class SecretCipher {
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
             cipher.init(Cipher.ENCRYPT_MODE, key, new GCMParameterSpec(128, iv));
             byte[] ciphertext = cipher.doFinal(plaintext.getBytes(StandardCharsets.UTF_8));
+            // 每条密文前置随机 IV，解密无需额外数据库字段，IV 本身不需要保密。
             return Base64.getEncoder().encodeToString(ByteBuffer.allocate(iv.length + ciphertext.length).put(iv).put(ciphertext).array());
         } catch (GeneralSecurityException exception) {
             throw new IllegalStateException("密钥加密失败", exception);
