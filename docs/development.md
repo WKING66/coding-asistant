@@ -94,6 +94,12 @@ Tailwind 负责布局和视觉，Element Plus 只负责复杂交互组件。禁�
 - 业务错误使用稳定错误码，HTTP 状态码表达认证、权限、参数和服务端错误。
 - Token 请求头：`Authorization: Bearer <token>`。
 
+认证接口字段：
+
+- 发送注册验证码：`POST /api/auth/email-code`，请求体为 `{ "email": "..." }`。
+- 注册：`POST /api/auth/register`，请求体为 `{ "email": "...", "password": "...", "code": "..." }`。
+- 登录：`POST /api/auth/login`，请求体仅为 `{ "email": "...", "password": "..." }`，不使用验证码。
+
 流式聊天事件：
 
 ```text
