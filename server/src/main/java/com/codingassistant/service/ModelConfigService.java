@@ -15,6 +15,7 @@ public interface ModelConfigService {
     List<AvailableModel> listAvailableModels();
     ProviderView saveProvider(Long id, ProviderInput input);
     ModelView saveModel(Long id, long providerId, ModelInput input);
+    ConnectionTest testModel(long providerId, long modelId);
 
     @Getter @Setter @NoArgsConstructor
     class ProviderInput {
@@ -69,4 +70,6 @@ public interface ModelConfigService {
     }
 
     record AvailableModel(Long id, String displayName, String providerName, boolean isDefault) {}
+
+    record ConnectionTest(long durationMs, String reply) {}
 }

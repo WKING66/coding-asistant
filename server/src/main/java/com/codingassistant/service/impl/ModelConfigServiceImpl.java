@@ -3,18 +3,21 @@ package com.codingassistant.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.codingassistant.common.ApiException;
+import com.codingassistant.config.AiChatModelFactory;
 import com.codingassistant.entity.ModelConfig;
 import com.codingassistant.entity.ModelProvider;
 import com.codingassistant.mapper.ModelConfigMapper;
 import com.codingassistant.mapper.ModelProviderMapper;
 import com.codingassistant.service.ModelConfigService;
 import com.codingassistant.service.ModelConfigService.AvailableModel;
+import com.codingassistant.service.ModelConfigService.ConnectionTest;
 import com.codingassistant.service.ModelConfigService.ModelInput;
 import com.codingassistant.service.ModelConfigService.ModelView;
 import com.codingassistant.service.ModelConfigService.ProviderInput;
 import com.codingassistant.service.ModelConfigService.ProviderView;
 import com.codingassistant.util.SecretCipher;
 import org.springframework.beans.BeanUtils;
+import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -30,11 +33,14 @@ public class ModelConfigServiceImpl implements ModelConfigService {
     private final ModelProviderMapper providerMapper;
     private final ModelConfigMapper modelMapper;
     private final SecretCipher secretCipher;
+    private final AiChatModelFactory chatModelFactory;
 
-    public ModelConfigServiceImpl(ModelProviderMapper providerMapper, ModelConfigMapper modelMapper, SecretCipher secretCipher) {
+    public ModelConfigServiceImpl(ModelProviderMapper providerMapper, ModelConfigMapper modelMapper,
+                                  SecretCipher secretCipher, AiChatModelFactory chatModelFactory) {
         this.providerMapper = providerMapper;
         this.modelMapper = modelMapper;
         this.secretCipher = secretCipher;
+        this.chatModelFactory = chatModelFactory;
     }
 
     @Override
@@ -96,6 +102,25 @@ public class ModelConfigServiceImpl implements ModelConfigService {
             throw new ApiException(2002, HttpStatus.CONFLICT, "该服务商下模型名称已存在");
         }
         return ModelView.from(model);
+    }
+
+    @Override
+    public ConnectionTest testModel(long providerId, long modelId) {
+        ModelProvider provider = requireProvider(providerId);
+        ModelConfig model = requireModel(modelId);
+        if (!model.getProviderId().equals(providerId)) {
+            throw new ApiException(1001, HttpStatus.BAD_REQUEST, "模型不属于该服务商");
+        }
+        long startedAt = System.nanoTime();
+        try {
+            String reply = chatModelFactory.create(provider, model).call(new Prompt("Reply with OK only."))
+                    .getResult().getOutput().getText();
+            return new ConnectionTest((System.nanoTime() - startedAt) / 1_000_000, reply);
+        } catch (ApiException exception) {
+            throw exception;
+        } catch (Exception exception) {
+            throw new ApiException(2004, HttpStatus.BAD_GATEWAY, "模型连接测试失败");
+        }
     }
 
     private ProviderView view(ModelProvider provider) {

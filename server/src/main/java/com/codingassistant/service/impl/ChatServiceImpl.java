@@ -1,0 +1,212 @@
+package com.codingassistant.service.impl;
+
+import cn.dev33.satoken.stp.StpUtil;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.codingassistant.common.ApiException;
+import com.codingassistant.config.AiChatModelFactory;
+import com.codingassistant.entity.ChatMessage;
+import com.codingassistant.entity.Conversation;
+import com.codingassistant.entity.ModelConfig;
+import com.codingassistant.entity.ModelProvider;
+import com.codingassistant.mapper.ChatMessageMapper;
+import com.codingassistant.mapper.ConversationMapper;
+import com.codingassistant.mapper.ModelConfigMapper;
+import com.codingassistant.mapper.ModelProviderMapper;
+import com.codingassistant.service.ChatService;
+import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.UserMessage;
+import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import reactor.core.publisher.Flux;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+@Service
+public class ChatServiceImpl implements ChatService {
+
+    private static final int CONTEXT_MESSAGE_LIMIT = 20;
+    private final ConversationMapper conversationMapper;
+    private final ChatMessageMapper messageMapper;
+    private final ModelConfigMapper modelMapper;
+    private final ModelProviderMapper providerMapper;
+    private final AiChatModelFactory chatModelFactory;
+    private final TransactionTemplate transactionTemplate;
+
+    public ChatServiceImpl(ConversationMapper conversationMapper, ChatMessageMapper messageMapper,
+                           ModelConfigMapper modelMapper, ModelProviderMapper providerMapper,
+                           AiChatModelFactory chatModelFactory, PlatformTransactionManager transactionManager) {
+        this.conversationMapper = conversationMapper;
+        this.messageMapper = messageMapper;
+        this.modelMapper = modelMapper;
+        this.providerMapper = providerMapper;
+        this.chatModelFactory = chatModelFactory;
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
+    }
+
+    @Override
+    public Flux<StreamEvent> stream(Long conversationId, long modelId, String rawContent) {
+        long userId = StpUtil.getLoginIdAsLong();
+        ModelConfig model = requireEnabledModel(modelId);
+        ModelProvider provider = requireEnabledProvider(model.getProviderId());
+        var chatModel = chatModelFactory.create(provider, model);
+        String content = rawContent.trim();
+        PreparedMessages prepared = transactionTemplate.execute(status -> {
+            Conversation conversation = prepareConversation(conversationId, userId, modelId, content);
+            ChatMessage userMessage = insertMessage(conversation.getId(), "USER", content, "COMPLETED");
+            ChatMessage assistantMessage = insertMessage(conversation.getId(), "ASSISTANT", "", "GENERATING");
+            return new PreparedMessages(conversation, userMessage, assistantMessage);
+        });
+        if (prepared == null) throw new IllegalStateException("创建会话失败");
+        Conversation conversation = prepared.conversation();
+        ChatMessage userMessage = prepared.userMessage();
+        ChatMessage assistantMessage = prepared.assistantMessage();
+        List<Message> context = promptMessages(conversation.getId());
+        StringBuilder answer = new StringBuilder();
+        AtomicBoolean finished = new AtomicBoolean();
+
+        Flux<StreamEvent> deltas = chatModel.stream(new Prompt(context))
+                .mapNotNull(response -> response.getResult() == null ? null : response.getResult().getOutput().getText())
+                .filter(delta -> !delta.isEmpty())
+                .map(delta -> {
+                    answer.append(delta);
+                    return event("delta", Map.of("content", delta));
+                });
+
+        return Flux.concat(
+                        Flux.just(event("meta", Map.of(
+                                "conversationId", conversation.getId(),
+                                "userMessageId", userMessage.getId(),
+                                "assistantMessageId", assistantMessage.getId(),
+                                "model", model.getDisplayName()))),
+                        deltas,
+                        Flux.defer(() -> {
+                            finished.set(true);
+                            updateMessage(assistantMessage.getId(), answer.toString(), "COMPLETED", null);
+                            return Flux.just(event("done", Map.of("messageId", assistantMessage.getId())));
+                        }))
+                .onErrorResume(exception -> {
+                    finished.set(true);
+                    updateMessage(assistantMessage.getId(), answer.toString(), "FAILED", "模型生成失败");
+                    return Flux.just(event("error", Map.of(
+                            "messageId", assistantMessage.getId(),
+                            "message", "模型生成失败，请稍后重试")));
+                })
+                .doOnCancel(() -> {
+                    if (finished.compareAndSet(false, true)) {
+                        updateMessage(assistantMessage.getId(), answer.toString(), "CANCELLED", null);
+                    }
+                });
+    }
+
+    @Override
+    public List<ConversationSummary> listConversations() {
+        return conversationMapper.selectList(new LambdaQueryWrapper<Conversation>()
+                        .eq(Conversation::getUserId, StpUtil.getLoginIdAsLong())
+                        .orderByDesc(Conversation::getUpdatedAt))
+                .stream()
+                .map(conversation -> new ConversationSummary(conversation.getId(), conversation.getModelId(),
+                        conversation.getTitle(), conversation.getUpdatedAt()))
+                .toList();
+    }
+
+    @Override
+    public ConversationDetail getConversation(long conversationId) {
+        Conversation conversation = requireOwnedConversation(conversationId, StpUtil.getLoginIdAsLong());
+        List<MessageView> messages = messageMapper.selectList(new LambdaQueryWrapper<ChatMessage>()
+                        .eq(ChatMessage::getConversationId, conversationId)
+                        .orderByAsc(ChatMessage::getId))
+                .stream()
+                .map(message -> new MessageView(message.getId(), message.getRole(), message.getContent(),
+                        message.getStatus(), message.getErrorMessage(), message.getCreatedAt()))
+                .toList();
+        return new ConversationDetail(conversation.getId(), conversation.getModelId(), conversation.getTitle(), messages);
+    }
+
+    private Conversation prepareConversation(Long conversationId, long userId, long modelId, String content) {
+        if (conversationId == null) {
+            Conversation conversation = new Conversation();
+            conversation.setUserId(userId);
+            conversation.setModelId(modelId);
+            conversation.setTitle(content.length() <= 50 ? content : content.substring(0, 50));
+            conversationMapper.insert(conversation);
+            return conversation;
+        }
+        Conversation conversation = requireOwnedConversation(conversationId, userId);
+        conversation.setModelId(modelId);
+        conversationMapper.updateById(conversation);
+        return conversation;
+    }
+
+    private Conversation requireOwnedConversation(long id, long userId) {
+        Conversation conversation = conversationMapper.selectOne(new LambdaQueryWrapper<Conversation>()
+                .eq(Conversation::getId, id)
+                .eq(Conversation::getUserId, userId));
+        if (conversation == null) throw new ApiException(3404, HttpStatus.NOT_FOUND, "会话不存在");
+        return conversation;
+    }
+
+    private ModelConfig requireEnabledModel(long id) {
+        ModelConfig model = modelMapper.selectOne(new LambdaQueryWrapper<ModelConfig>()
+                .eq(ModelConfig::getId, id)
+                .eq(ModelConfig::isEnabled, true));
+        if (model == null) throw new ApiException(2404, HttpStatus.NOT_FOUND, "模型不存在或未启用");
+        return model;
+    }
+
+    private ModelProvider requireEnabledProvider(long id) {
+        ModelProvider provider = providerMapper.selectOne(new LambdaQueryWrapper<ModelProvider>()
+                .eq(ModelProvider::getId, id)
+                .eq(ModelProvider::isEnabled, true));
+        if (provider == null) throw new ApiException(2404, HttpStatus.NOT_FOUND, "模型服务商不存在或未启用");
+        return provider;
+    }
+
+    private ChatMessage insertMessage(long conversationId, String role, String content, String status) {
+        ChatMessage message = new ChatMessage();
+        message.setConversationId(conversationId);
+        message.setRole(role);
+        message.setContent(content);
+        message.setStatus(status);
+        messageMapper.insert(message);
+        return message;
+    }
+
+    private List<Message> promptMessages(long conversationId) {
+        List<ChatMessage> stored = new ArrayList<>(messageMapper.selectList(new LambdaQueryWrapper<ChatMessage>()
+                .eq(ChatMessage::getConversationId, conversationId)
+                .eq(ChatMessage::getStatus, "COMPLETED")
+                .in(ChatMessage::getRole, "USER", "ASSISTANT")
+                .orderByDesc(ChatMessage::getId)
+                .last("LIMIT " + CONTEXT_MESSAGE_LIMIT)));
+        Collections.reverse(stored);
+        return stored.stream()
+                .map(message -> "USER".equals(message.getRole())
+                        ? (Message) new UserMessage(message.getContent())
+                        : new AssistantMessage(message.getContent()))
+                .toList();
+    }
+
+    private void updateMessage(long id, String content, String status, String errorMessage) {
+        ChatMessage message = new ChatMessage();
+        message.setId(id);
+        message.setContent(content);
+        message.setStatus(status);
+        message.setErrorMessage(errorMessage);
+        messageMapper.updateById(message);
+    }
+
+    private StreamEvent event(String name, Map<String, Object> data) {
+        return new StreamEvent(name, data);
+    }
+
+    private record PreparedMessages(Conversation conversation, ChatMessage userMessage, ChatMessage assistantMessage) {
+    }
+}

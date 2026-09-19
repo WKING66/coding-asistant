@@ -52,4 +52,11 @@ public class ModelConfigController {
                                                                   @Valid @RequestBody ModelConfigService.ModelInput request) {
         return ApiResponse.ok(service.saveModel(id, providerId, request));
     }
+
+    @PostMapping("/api/admin/model-providers/{providerId}/models/{id}/test")
+    @Operation(summary = "测试模型连接", security = @SecurityRequirement(name = "bearerAuth"))
+    public ApiResponse<ModelConfigService.ConnectionTest> testModel(@PathVariable long providerId,
+                                                                     @PathVariable long id) {
+        return ApiResponse.ok(service.testModel(providerId, id));
+    }
 }

@@ -1,5 +1,6 @@
 package com.codingassistant.service.impl;
 
+import com.codingassistant.config.AiChatModelFactory;
 import com.codingassistant.entity.ModelConfig;
 import com.codingassistant.entity.ModelProvider;
 import com.codingassistant.mapper.ModelConfigMapper;
@@ -25,7 +26,7 @@ class ModelConfigServiceImplTest {
         ModelConfigMapper modelMapper = mock(ModelConfigMapper.class);
         when(providerMapper.selectById(1L)).thenReturn(new ModelProvider());
         ModelConfigServiceImpl service = new ModelConfigServiceImpl(providerMapper, modelMapper,
-                new SecretCipher("MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="));
+                new SecretCipher("MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="), mock(AiChatModelFactory.class));
         ModelConfigService.ModelInput input = new ModelConfigService.ModelInput();
         input.setModelName(" gpt-test ");
         input.setDisplayName(" Test Model ");

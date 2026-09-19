@@ -23,4 +23,4 @@
 - `prod` 环境默认关闭，确需开放时显式设置 `SWAGGER_ENABLED=true`。
 - Swagger 页面不得填写或保存生产环境真实密码、验证码或模型密钥。
 
-尚未实现的模型配置、流式聊天和代码运行接口不会出现在 Swagger 中；完成实现后将由代码自动加入。
+接口以 Swagger 中的实时定义为准。流式聊天使用 `text/event-stream`，依次返回 `meta`、`delta`、`done` 或 `error` 事件；尚未实现的代码运行接口不会出现在 Swagger 中。

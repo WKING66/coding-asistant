@@ -8,6 +8,7 @@ import { modelsApi, type ModelConfig, type ModelProvider } from '@/api/models'
 const providers = ref<ModelProvider[]>([])
 const loading = ref(false)
 const saving = ref(false)
+const testingModelId = ref<number | null>(null)
 const providerDialog = ref(false)
 const modelDialog = ref(false)
 const editingProviderId = ref<number | null>(null)
@@ -58,6 +59,15 @@ async function saveModel() {
   finally { saving.value = false }
 }
 
+async function testModel(providerId: number, modelId: number) {
+  testingModelId.value = modelId
+  try {
+    const result = await modelsApi.testModel(providerId, modelId)
+    ElMessage.success(`连接成功，耗时 ${result.durationMs} ms，回复：${result.reply}`)
+  } catch (error) { ElMessage.error(error instanceof ApiError ? error.message : '连接测试失败') }
+  finally { testingModelId.value = null }
+}
+
 onMounted(load)
 </script>
 
@@ -83,7 +93,7 @@ onMounted(load)
         <el-table :data="provider.models" class="mt-4 w-full">
           <el-table-column prop="displayName" label="显示名称" /><el-table-column prop="modelName" label="模型标识" />
           <el-table-column label="状态" width="150"><template #default="{ row }"><el-tag :type="row.enabled ? 'success' : 'info'">{{ row.enabled ? '启用' : '停用' }}</el-tag><el-tag v-if="row.isDefault" class="ml-1">默认</el-tag></template></el-table-column>
-          <el-table-column label="操作" width="90"><template #default="{ row }"><el-button link type="primary" @click="editModel(provider.id, row)">编辑</el-button></template></el-table-column>
+          <el-table-column label="操作" width="150"><template #default="{ row }"><el-button link type="primary" @click="editModel(provider.id, row)">编辑</el-button><el-button link :loading="testingModelId === row.id" @click="testModel(provider.id, row.id)">测试</el-button></template></el-table-column>
         </el-table>
       </section>
     </main>
