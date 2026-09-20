@@ -14,6 +14,8 @@ import jakarta.validation.constraints.Size;
 import org.springframework.http.MediaType;
 import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -49,6 +51,34 @@ public class ChatController {
         return ApiResponse.ok(chatService.getConversation(id));
     }
 
+    @PatchMapping("/{id}")
+    @Operation(summary = "重命名会话", description = "仅能修改当前用户自己的会话标题。")
+    public ApiResponse<ChatService.ConversationSummary> rename(
+            @Parameter(description = "会话 ID", example = "12") @PathVariable @Min(1) long id,
+            @Valid @RequestBody RenameRequest request) {
+        return ApiResponse.ok(chatService.renameConversation(id, request.title()));
+    }
+
+    @DeleteMapping("/{id}")
+    @Operation(summary = "删除会话", description = "删除当前用户自己的会话及其全部消息，删除后不可恢复。")
+    public ApiResponse<Void> delete(
+            @Parameter(description = "会话 ID", example = "12") @PathVariable @Min(1) long id) {
+        chatService.deleteConversation(id);
+        return ApiResponse.ok(null);
+    }
+
+    @PostMapping(value = "/{id}/regenerate", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    @Operation(
+            summary = "重新生成最后一条回复",
+            description = "使用会话当前模型和原上下文，覆盖最后一条助手回复。SSE 事件与发送消息接口一致。")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(
+            responseCode = "200",
+            description = "text/event-stream：meta 建立消息 ID，delta 返回增量文本，done/error 表示终态")
+    public Flux<ServerSentEvent<Map<String, Object>>> regenerate(
+            @Parameter(description = "会话 ID", example = "12") @PathVariable @Min(1) long id) {
+        return toServerSentEvents(chatService.regenerate(id));
+    }
+
     @PostMapping(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     @Operation(
             summary = "发送消息并流式生成回复",
@@ -57,8 +87,17 @@ public class ChatController {
             responseCode = "200",
             description = "text/event-stream：meta 建立消息 ID，delta 返回增量文本，done/error 表示终态")
     public Flux<ServerSentEvent<Map<String, Object>>> stream(@Valid @RequestBody StreamRequest request) {
-        return chatService.stream(request.conversationId(), request.modelId(), request.content())
+        return toServerSentEvents(chatService.stream(request.conversationId(), request.modelId(), request.content()));
+    }
+
+    private Flux<ServerSentEvent<Map<String, Object>>> toServerSentEvents(Flux<ChatService.StreamEvent> events) {
+        return events
                 .map(event -> ServerSentEvent.<Map<String, Object>>builder(event.data()).event(event.event()).build());
+    }
+
+    public record RenameRequest(
+            @Schema(description = "新会话标题，最长 255 字符", example = "Java 并发编程")
+            @NotBlank @Size(max = 255) String title) {
     }
 
     public record StreamRequest(

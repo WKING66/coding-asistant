@@ -17,6 +17,15 @@ public interface ChatService {
     /** 查询当前登录用户拥有的会话及消息。 */
     ConversationDetail getConversation(long conversationId);
 
+    /** 重命名当前用户拥有的会话。 */
+    ConversationSummary renameConversation(long conversationId, String title);
+
+    /** 删除当前用户拥有的会话及其消息。 */
+    void deleteConversation(long conversationId);
+
+    /** 使用原模型和原上下文覆盖生成最后一条助手回复。 */
+    Flux<StreamEvent> regenerate(long conversationId);
+
     record StreamEvent(String event, Map<String, Object> data) {
     }
 

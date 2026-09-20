@@ -38,11 +38,23 @@ export interface ChatStreamEvent {
 export const chatApi = {
   conversations: () => request<ConversationSummary[]>('/conversations'),
   conversation: (id: number) => request<ConversationDetail>(`/conversations/${id}`),
+  rename: (id: number, title: string) => request<ConversationSummary>(`/conversations/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ title }),
+  }),
+  remove: (id: number) => request<void>(`/conversations/${id}`, { method: 'DELETE' }),
   stream: (
     input: { conversationId?: number; modelId: number; content: string },
     onEvent: (name: string, data: ChatStreamEvent) => void,
     signal: AbortSignal,
   ) => postEventStream('/conversations/stream', input, {
+    onEvent: (event) => onEvent(event.event || 'message', JSON.parse(event.data) as ChatStreamEvent),
+  }, signal),
+  regenerate: (
+    id: number,
+    onEvent: (name: string, data: ChatStreamEvent) => void,
+    signal: AbortSignal,
+  ) => postEventStream(`/conversations/${id}/regenerate`, {}, {
     onEvent: (event) => onEvent(event.event || 'message', JSON.parse(event.data) as ChatStreamEvent),
   }, signal),
 }

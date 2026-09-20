@@ -17,12 +17,15 @@ import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.openai.OpenAiChatModel;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import reactor.core.publisher.Flux;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -57,7 +60,7 @@ public class ChatServiceImpl implements ChatService {
         long userId = StpUtil.getLoginIdAsLong();
         ModelConfig model = requireEnabledModel(modelId);
         ModelProvider provider = requireEnabledProvider(model.getProviderId());
-        var chatModel = chatModelFactory.create(provider, model);
+        OpenAiChatModel chatModel = chatModelFactory.create(provider, model);
         String content = rawContent.trim();
         // Flux 在方法返回后才开始订阅，因此不能直接用响应式方法上的 @Transactional 包 JDBC 写入。
         // 这里用同步事务保证会话、用户消息和占位助手消息要么全部写入，要么全部回滚。
@@ -68,6 +71,27 @@ public class ChatServiceImpl implements ChatService {
             return new PreparedMessages(conversation, userMessage, assistantMessage);
         });
         if (prepared == null) throw new IllegalStateException("创建会话失败");
+        return streamReply(chatModel, model, prepared);
+    }
+
+    @Override
+    public Flux<StreamEvent> regenerate(long conversationId) {
+        long userId = StpUtil.getLoginIdAsLong();
+        Conversation conversation = requireOwnedConversation(conversationId, userId);
+        if (conversation.getModelId() == null) {
+            throw new ApiException(1001, HttpStatus.BAD_REQUEST, "当前会话未记录可用模型");
+        }
+        ModelConfig model = requireEnabledModel(conversation.getModelId());
+        ModelProvider provider = requireEnabledProvider(model.getProviderId());
+        OpenAiChatModel chatModel = chatModelFactory.create(provider, model);
+
+        // 重用原助手消息 ID，避免已建立的代码运行记录外键失效。
+        PreparedMessages prepared = transactionTemplate.execute(status -> prepareRegeneration(conversation));
+        if (prepared == null) throw new IllegalStateException("创建重新生成任务失败");
+        return streamReply(chatModel, model, prepared);
+    }
+
+    private Flux<StreamEvent> streamReply(OpenAiChatModel chatModel, ModelConfig model, PreparedMessages prepared) {
         Conversation conversation = prepared.conversation();
         ChatMessage userMessage = prepared.userMessage();
         ChatMessage assistantMessage = prepared.assistantMessage();
@@ -75,7 +99,8 @@ public class ChatServiceImpl implements ChatService {
         StringBuilder answer = new StringBuilder();
         AtomicBoolean finished = new AtomicBoolean();
 
-        Flux<StreamEvent> deltas = chatModel.stream(new Prompt(context))
+        // 延迟到订阅时调用模型，连接创建阶段的异常也能进入统一失败收尾。
+        Flux<StreamEvent> deltas = Flux.defer(() -> chatModel.stream(new Prompt(context)))
                 .mapNotNull(response -> response.getResult() == null ? null : response.getResult().getOutput().getText())
                 .filter(delta -> !delta.isEmpty())
                 .map(delta -> {
@@ -109,6 +134,26 @@ public class ChatServiceImpl implements ChatService {
                         updateMessage(assistantMessage.getId(), answer.toString(), "CANCELLED", null);
                     }
                 });
+    }
+
+    @Override
+    public ConversationSummary renameConversation(long conversationId, String rawTitle) {
+        Conversation conversation = requireOwnedConversation(conversationId, StpUtil.getLoginIdAsLong());
+        conversation.setTitle(rawTitle.trim());
+        conversation.setUpdatedAt(LocalDateTime.now());
+        conversationMapper.updateById(conversation);
+        return new ConversationSummary(conversation.getId(), conversation.getModelId(),
+                conversation.getTitle(), conversation.getUpdatedAt());
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void deleteConversation(long conversationId) {
+        Conversation conversation = requireOwnedConversation(conversationId, StpUtil.getLoginIdAsLong());
+        // 数据库外键未配置级联删除，因此先删消息再删会话。
+        messageMapper.delete(new LambdaQueryWrapper<ChatMessage>()
+                .eq(ChatMessage::getConversationId, conversation.getId()));
+        conversationMapper.deleteById(conversation.getId());
     }
 
     @Override
@@ -146,8 +191,31 @@ public class ChatServiceImpl implements ChatService {
         }
         Conversation conversation = requireOwnedConversation(conversationId, userId);
         conversation.setModelId(modelId);
+        conversation.setUpdatedAt(LocalDateTime.now());
         conversationMapper.updateById(conversation);
         return conversation;
+    }
+
+    private PreparedMessages prepareRegeneration(Conversation conversation) {
+        List<ChatMessage> latest = messageMapper.selectList(new LambdaQueryWrapper<ChatMessage>()
+                .eq(ChatMessage::getConversationId, conversation.getId())
+                .orderByDesc(ChatMessage::getId)
+                .last("LIMIT 2"));
+        if (latest.size() < 2 || !"ASSISTANT".equals(latest.get(0).getRole())
+                || !"USER".equals(latest.get(1).getRole())) {
+            throw new ApiException(1001, HttpStatus.BAD_REQUEST, "当前会话没有可重新生成的回复");
+        }
+        ChatMessage assistant = latest.get(0);
+        if ("GENERATING".equals(assistant.getStatus())) {
+            throw new ApiException(1001, HttpStatus.BAD_REQUEST, "当前回复仍在生成中");
+        }
+        updateMessage(assistant.getId(), "", "GENERATING", null);
+        conversation.setUpdatedAt(LocalDateTime.now());
+        conversationMapper.updateById(conversation);
+        assistant.setContent("");
+        assistant.setStatus("GENERATING");
+        assistant.setErrorMessage(null);
+        return new PreparedMessages(conversation, latest.get(1), assistant);
     }
 
     private Conversation requireOwnedConversation(long id, long userId) {

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Close, EditPen, Menu, Promotion } from '@element-plus/icons-vue'
-import { ElMessage } from 'element-plus'
+import { Close, Delete, Edit, EditPen, Menu, Promotion, RefreshRight } from '@element-plus/icons-vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import MarkdownIt from 'markdown-it'
 import DOMPurify from 'dompurify'
 import hljs from 'highlight.js/lib/core'
@@ -29,6 +29,17 @@ const markdown: MarkdownIt = new MarkdownIt({
     ? hljs.highlight(code, { language }).value
     : escapeHtml(code),
 })
+const defaultFence = markdown.renderer.rules.fence!
+markdown.renderer.rules.fence = (tokens, index, options, env, renderer) => {
+  const language = (tokens[index].info.trim().split(/\s+/)[0] || 'text').toLowerCase()
+  const canRun = ['java', 'python', 'javascript', 'js'].includes(language)
+  const state = env as { codeBlockIndex?: number }
+  const codeBlockIndex = state.codeBlockIndex ?? 0
+  state.codeBlockIndex = codeBlockIndex + 1
+  // 工具栏不嵌入代码内容，复制时再从清洗后的 code 节点读取纯文本。
+  const runButton = canRun ? '<button type="button" data-code-action="run">运行</button>' : ''
+  return `<div class="code-block" data-code-index="${codeBlockIndex}"><div class="code-toolbar"><span>${escapeHtml(language)}</span><div><button type="button" data-code-action="copy">复制</button>${runButton}</div></div>${defaultFence(tokens, index, options, env, renderer)}</div>`
+}
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
@@ -44,7 +55,24 @@ const messageArea = ref<HTMLElement>()
 let abortController: AbortController | undefined
 
 const selectedModel = computed(() => models.value.find((model) => model.id === selectedModelId.value))
-const render = (content: string) => DOMPurify.sanitize(markdown.render(content))
+const render = (content: string) => DOMPurify.sanitize(markdown.render(content, { codeBlockIndex: 0 }))
+
+async function handleMessageClick(event: MouseEvent) {
+  const button = (event.target as Element).closest<HTMLButtonElement>('[data-code-action]')
+  if (!button) return
+  if (button.dataset.codeAction === 'run') {
+    ElMessage.info('运行入口已预留，沙箱将在下一阶段接入')
+    return
+  }
+  const code = button.closest('.code-block')?.querySelector('code')?.textContent
+  if (!code) return
+  try {
+    await navigator.clipboard.writeText(code)
+    ElMessage.success('代码已复制')
+  } catch {
+    ElMessage.error('复制失败，请检查浏览器剪贴板权限')
+  }
+}
 
 async function loadConversations() {
   conversations.value = await chatApi.conversations()
@@ -73,22 +101,20 @@ async function initialize() {
   }
 }
 
-async function send() {
-  const content = draft.value.trim()
-  if (!content || !selectedModelId.value || generating.value) return
-  draft.value = ''
-  messages.value.push({ role: 'USER', content, status: 'COMPLETED' })
-  const assistant: ChatMessage = { role: 'ASSISTANT', content: '', status: 'GENERATING' }
-  messages.value.push(assistant)
+async function consumeReply(
+  assistant: ChatMessage,
+  start: (onEvent: Parameters<typeof chatApi.stream>[1], signal: AbortSignal) => Promise<void>,
+): Promise<boolean> {
   generating.value = true
   abortController = new AbortController()
+  let receivedMeta = false
   await scrollToBottom()
 
   try {
-    await chatApi.stream({ conversationId: currentConversationId.value, modelId: selectedModelId.value, content },
-      (event, data) => {
+    await start((event, data) => {
         // meta 建立本地消息与数据库记录的对应关系，delta 只追加服务端返回的原始增量。
         if (event === 'meta') {
+          receivedMeta = true
           currentConversationId.value = data.conversationId
           assistant.id = data.assistantMessageId
         } else if (event === 'delta') {
@@ -113,6 +139,59 @@ async function send() {
     generating.value = false
     abortController = undefined
   }
+  return receivedMeta
+}
+
+async function send() {
+  const content = draft.value.trim()
+  const modelId = selectedModelId.value
+  if (!content || !modelId || generating.value) return
+  draft.value = ''
+  messages.value.push({ role: 'USER', content, status: 'COMPLETED' })
+  const assistant: ChatMessage = { role: 'ASSISTANT', content: '', status: 'GENERATING' }
+  messages.value.push(assistant)
+  await consumeReply(assistant, (onEvent, signal) => chatApi.stream({
+    conversationId: currentConversationId.value,
+    modelId,
+    content,
+  }, onEvent, signal))
+}
+
+async function regenerate() {
+  const conversationId = currentConversationId.value
+  const assistant = messages.value.at(-1)
+  if (!conversationId || !assistant || assistant.role !== 'ASSISTANT' || generating.value) return
+  const previous = { content: assistant.content, status: assistant.status, errorMessage: assistant.errorMessage }
+  assistant.content = ''
+  assistant.status = 'GENERATING'
+  assistant.errorMessage = undefined
+  const started = await consumeReply(assistant, (onEvent, signal) => chatApi.regenerate(conversationId, onEvent, signal))
+  // 服务端未发出 meta 说明原回复尚未被覆盖，前端同步恢复原显示。
+  if (!started) Object.assign(assistant, previous)
+}
+
+async function renameConversation(conversation: ConversationSummary) {
+  try {
+    const { value } = await ElMessageBox.prompt('请输入新标题', '重命名会话', {
+      inputValue: conversation.title,
+      inputValidator: (value) => value.trim().length > 0 && value.length <= 255 || '标题长度应为 1–255 个字符',
+    })
+    await chatApi.rename(conversation.id, value.trim())
+    await loadConversations()
+  } catch (error) {
+    if (error !== 'cancel' && error !== 'close') ElMessage.error(error instanceof Error ? error.message : '重命名失败')
+  }
+}
+
+async function deleteConversation(conversation: ConversationSummary) {
+  try {
+    await ElMessageBox.confirm(`确定删除“${conversation.title}”及其全部消息吗？`, '删除会话', { type: 'warning' })
+    await chatApi.remove(conversation.id)
+    if (conversation.id === currentConversationId.value) await router.push('/chat')
+    await loadConversations()
+  } catch (error) {
+    if (error !== 'cancel' && error !== 'close') ElMessage.error(error instanceof Error ? error.message : '删除失败')
+  }
 }
 
 function stop() {
@@ -121,7 +200,13 @@ function stop() {
 
 async function newConversation() {
   if (generating.value) stop()
+  sidebarOpen.value = false
   await router.push('/chat')
+}
+
+async function selectConversation(id: number) {
+  sidebarOpen.value = false
+  await router.push(`/chat/${id}`)
 }
 
 async function scrollToBottom() {
@@ -144,9 +229,11 @@ onMounted(initialize)
       </button>
       <div class="mt-6 px-2 text-xs font-medium text-[var(--app-muted)]">最近对话</div>
       <div class="mt-2 flex-1 space-y-1 overflow-y-auto">
-        <button v-for="conversation in conversations" :key="conversation.id" class="block w-full truncate rounded-lg px-3 py-2 text-left text-sm hover:bg-black/5 dark:hover:bg-white/5" :class="conversation.id === currentConversationId ? 'bg-black/5 dark:bg-white/10' : ''" @click="router.push(`/chat/${conversation.id}`)">
-          {{ conversation.title }}
-        </button>
+        <div v-for="conversation in conversations" :key="conversation.id" class="group flex items-center rounded-lg hover:bg-black/5 dark:hover:bg-white/5" :class="conversation.id === currentConversationId ? 'bg-black/5 dark:bg-white/10' : ''">
+          <button class="min-w-0 flex-1 truncate px-3 py-2 text-left text-sm" @click="selectConversation(conversation.id)">{{ conversation.title }}</button>
+          <el-button class="md:invisible md:group-hover:visible" text size="small" :icon="Edit" aria-label="重命名会话" @click.stop="renameConversation(conversation)" />
+          <el-button class="!ml-0 md:invisible md:group-hover:visible" text size="small" :icon="Delete" aria-label="删除会话" @click.stop="deleteConversation(conversation)" />
+        </div>
         <div v-if="!conversations.length" class="py-10 text-center text-sm text-[var(--app-muted)]">暂无会话</div>
       </div>
       <router-link v-if="auth.isAdmin" class="rounded-lg px-3 py-2 text-sm hover:bg-black/5 dark:hover:bg-white/5" to="/admin/users">管理后台</router-link>
@@ -160,19 +247,20 @@ onMounted(initialize)
         </el-select>
       </header>
 
-      <section ref="messageArea" class="flex-1 overflow-y-auto px-5 py-8">
+      <section ref="messageArea" class="flex-1 overflow-y-auto px-5 py-8" @click="handleMessageClick">
         <div v-if="!messages.length" class="mx-auto mt-[18vh] max-w-xl text-center">
           <h1 class="text-3xl font-semibold tracking-tight">今天想写点什么？</h1>
           <p class="mt-3 text-sm leading-6 text-[var(--app-muted)]">询问代码、调试思路或实现方案。AI 输出将实时显示。</p>
         </div>
         <div v-else class="mx-auto max-w-3xl space-y-7">
-          <article v-for="(message, index) in messages" :key="message.id ?? index" :class="message.role === 'USER' ? 'flex justify-end' : ''">
+          <article v-for="(message, index) in messages" :key="message.id ?? index" :data-message-id="message.id" :class="message.role === 'USER' ? 'flex justify-end' : ''">
             <div v-if="message.role === 'USER'" class="max-w-[85%] whitespace-pre-wrap rounded-3xl bg-black/5 px-4 py-3 text-sm dark:bg-white/10">{{ message.content }}</div>
             <div v-else class="min-w-0 w-full">
               <div v-if="message.content" class="prose prose-sm max-w-none dark:prose-invert" v-html="render(message.content)" />
               <span v-else-if="message.status === 'GENERATING'" class="text-sm text-[var(--app-muted)]">正在思考…</span>
               <p v-if="message.status === 'FAILED'" class="mt-2 text-sm text-red-500">{{ message.errorMessage || '生成失败' }}</p>
               <p v-if="message.status === 'CANCELLED'" class="mt-2 text-xs text-[var(--app-muted)]">已停止生成</p>
+              <el-button v-if="index === messages.length - 1 && message.status !== 'GENERATING'" class="mt-2" text size="small" :icon="RefreshRight" :disabled="generating" @click="regenerate">重新生成</el-button>
             </div>
           </article>
         </div>
@@ -192,6 +280,11 @@ onMounted(initialize)
 
 <style scoped>
 :deep(.prose pre) { overflow-x: auto; border-radius: 0.75rem; padding: 1rem; background: #0d1117; color: #e6edf3; }
+:deep(.prose .code-block) { margin: 1rem 0; overflow: hidden; border-radius: 0.75rem; background: #0d1117; }
+:deep(.prose .code-block pre) { margin: 0; border-radius: 0; }
+:deep(.prose .code-toolbar) { display: flex; align-items: center; justify-content: space-between; padding: 0.45rem 0.75rem; color: #9ca3af; font-size: 0.75rem; }
+:deep(.prose .code-toolbar button) { margin-left: 0.75rem; color: #d1d5db; }
+:deep(.prose .code-toolbar button:hover) { color: white; }
 :deep(.prose code:not(pre code)) { border-radius: 0.3rem; background: color-mix(in srgb, currentColor 9%, transparent); padding: 0.15rem 0.35rem; }
 :deep(.prose p) { margin: 0.7rem 0; line-height: 1.75; }
 </style>
