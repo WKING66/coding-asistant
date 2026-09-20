@@ -18,7 +18,7 @@ docs/            需求与开发文档
 2. 使用 MySQL 管理员账号执行 `deploy/mysql/init.sql`。
 3. 复制 `deploy/mysql/local-data.example.sql` 为被 Git 忽略的 `local-data.sql`，填入本地数据库密码、管理员邮箱和 BCrypt 密码哈希后执行。
 4. 在 IDE 运行配置或终端中设置 `MYSQL_PASSWORD`；Redis 启用密码时再设置 `REDIS_PASSWORD`。需要测试邮箱注册时，再配置标准的 `SPRING_MAIL_*` 环境变量。开发环境默认启用 `dev` profile。
-5. 需要运行 AI 代码时启动 Docker Desktop，设置 `RUNNER_TOKEN=local-runner-token` 后运行 `python runner/runner.py`。
+5. 需要运行 AI 代码时，通过 SSH 隧道把虚拟机 Runner 转发到本机 `9130`，并以环境变量注入对应 `RUNNER_TOKEN`；Windows 不启动 Docker，具体命令见开发文档。
 6. 后端：`cd server && mvn spring-boot:run`。
 7. 前端：`cd web && pnpm install && pnpm dev`。
 

@@ -206,6 +206,24 @@ Runner 最低限制：
 - 邮箱注册依赖 SMTP；第一版通过 `MAIL_HOST`、`MAIL_USERNAME`、`MAIL_PASSWORD` 等生产环境变量注入。后台动态配置进入第二阶段。
 - 模型 API Key 使用 AES-GCM 加密，主密钥不进入数据库；SMTP 密码不写入数据库。
 
+### Windows 复用虚拟机 Runner
+
+Windows 不启动 Docker。虚拟机 Runner 保持只在 Compose 内网暴露，通过 SSH 隧道转发到本机：
+
+```powershell
+ssh -N -L 9130:<Runner容器IP>:9130 dshops@192.168.101.128
+```
+
+Runner 容器 IP 可在虚拟机执行 `docker inspect` 获取。将虚拟机 Runner Token 保存到被 Git 忽略的 `.secrets/runner-token` 后，启动本地后端：
+
+```powershell
+$env:RUNNER_TOKEN=(Get-Content -Raw '.secrets/runner-token').Trim()
+cd server
+mvn spring-boot:run
+```
+
+如本地后端使用非默认端口，启动前端时通过 `VITE_API_PROXY_TARGET` 指定，例如 `$env:VITE_API_PROXY_TARGET='http://localhost:9124'`。Token、虚拟机密码和本地私有配置均不得提交。
+
 ## 11. Git 工作流
 
 - 主分支：`main`

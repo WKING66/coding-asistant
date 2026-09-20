@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Close, Delete, Edit, EditPen, Menu, Promotion, RefreshRight } from '@element-plus/icons-vue'
+import { ArrowDown, Close, Delete, Edit, EditPen, Key, Menu, Promotion, RefreshRight, Setting, SwitchButton } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import MarkdownIt from 'markdown-it'
 import DOMPurify from 'dompurify'
@@ -15,6 +15,7 @@ import { chatApi, type ChatMessage, type ConversationSummary } from '@/api/chat'
 import { executionsApi, type CodeExecutionResult } from '@/api/executions'
 import { modelsApi, type AvailableModel } from '@/api/models'
 import { useAuthStore } from '@/stores/auth'
+import { createSmoothTextWriter } from '@/utils/smoothText'
 
 hljs.registerLanguage('java', java)
 hljs.registerLanguage('python', python)
@@ -52,6 +53,9 @@ const models = ref<AvailableModel[]>([])
 const selectedModelId = ref<number>()
 const currentConversationId = ref<number>()
 const generating = ref(false)
+const accountOpen = ref(false)
+const loggingOut = ref(false)
+const autoFollow = ref(true)
 const executionResults = ref<Record<string, CodeExecutionResult>>({})
 const messageArea = ref<HTMLElement>()
 let abortController: AbortController | undefined
@@ -144,9 +148,16 @@ async function consumeReply(
   start: (onEvent: Parameters<typeof chatApi.stream>[1], signal: AbortSignal) => Promise<void>,
 ): Promise<boolean> {
   generating.value = true
-  abortController = new AbortController()
+  const controller = new AbortController()
+  abortController = controller
   let receivedMeta = false
-  await scrollToBottom()
+  let terminalStatus: ChatMessage['status'] | undefined
+  let terminalError: string | undefined
+  const writer = createSmoothTextWriter((content) => {
+    assistant.content += content
+    void scrollToBottom()
+  })
+  await scrollToBottom(true)
 
   try {
     await start((event, data) => {
@@ -156,24 +167,27 @@ async function consumeReply(
           currentConversationId.value = data.conversationId
           assistant.id = data.assistantMessageId
         } else if (event === 'delta') {
-          assistant.content += data.content ?? ''
-          void scrollToBottom()
+          writer.append(data.content ?? '')
         } else if (event === 'done') {
-          assistant.status = 'COMPLETED'
+          terminalStatus = 'COMPLETED'
         } else if (event === 'error') {
-          assistant.status = 'FAILED'
-          assistant.errorMessage = data.message
+          terminalStatus = 'FAILED'
+          terminalError = data.message
         }
-      }, abortController.signal)
+      }, controller.signal)
+    await writer.flush()
+    terminalStatus ??= 'FAILED'
+    terminalError ??= terminalStatus === 'FAILED' ? '连接提前结束，请重试' : undefined
     if (currentConversationId.value) await router.replace(`/chat/${currentConversationId.value}`)
     await loadConversations()
   } catch (error) {
-    if (abortController.signal.aborted) assistant.status = 'CANCELLED'
-    else {
-      assistant.status = 'FAILED'
-      assistant.errorMessage = error instanceof Error ? error.message : '生成失败'
-    }
+    terminalStatus = controller.signal.aborted ? 'CANCELLED' : 'FAILED'
+    if (terminalStatus === 'FAILED') terminalError = error instanceof Error ? error.message : '生成失败'
   } finally {
+    await writer.flush()
+    assistant.status = terminalStatus ?? 'FAILED'
+    assistant.errorMessage = terminalError
+    await scrollToBottom()
     generating.value = false
     abortController = undefined
   }
@@ -188,6 +202,8 @@ async function send() {
   messages.value.push({ role: 'USER', content, status: 'COMPLETED' })
   const assistant: ChatMessage = { role: 'ASSISTANT', content: '', status: 'GENERATING' }
   messages.value.push(assistant)
+  autoFollow.value = true
+  await scrollToBottom(true)
   await consumeReply(assistant, (onEvent, signal) => chatApi.stream({
     conversationId: currentConversationId.value,
     modelId,
@@ -236,6 +252,23 @@ function stop() {
   abortController?.abort()
 }
 
+async function logout() {
+  if (loggingOut.value) return
+  loggingOut.value = true
+  try {
+    await auth.logout()
+    ElMessage.success('已退出登录')
+    await router.replace('/login')
+  } finally {
+    loggingOut.value = false
+  }
+}
+
+async function openPasswordPage() {
+  accountOpen.value = false
+  await router.push('/change-password')
+}
+
 async function newConversation() {
   if (generating.value) stop()
   sidebarOpen.value = false
@@ -247,9 +280,24 @@ async function selectConversation(id: number) {
   await router.push(`/chat/${id}`)
 }
 
-async function scrollToBottom() {
+function handleMessageScroll() {
+  const element = messageArea.value
+  if (!element) return
+  // 内容增长也会触发 scroll；这里只恢复跟随，不把程序滚动误判成用户向上浏览。
+  if (element.scrollHeight - element.scrollTop - element.clientHeight < 120) autoFollow.value = true
+}
+
+function pauseAutoFollow(event: WheelEvent) {
+  if (event.deltaY < 0) autoFollow.value = false
+}
+
+async function scrollToBottom(force = false) {
+  if (!force && !autoFollow.value) return
   await nextTick()
-  messageArea.value?.scrollTo({ top: messageArea.value.scrollHeight })
+  const element = messageArea.value
+  if (!element) return
+  element.scrollTop = element.scrollHeight
+  autoFollow.value = true
 }
 
 watch(() => route.params.conversationId, (value) => {
@@ -283,18 +331,25 @@ onMounted(initialize)
         <el-select v-model="selectedModelId" class="w-64" :placeholder="models.length ? '选择模型' : '暂无可用模型'" :disabled="generating">
           <el-option v-for="model in models" :key="model.id" :value="model.id" :label="`${model.displayName} · ${model.providerName}`" />
         </el-select>
+        <button class="ml-auto flex min-w-0 items-center gap-2 rounded-xl px-2 py-1.5 text-left hover:bg-black/5 dark:hover:bg-white/5" aria-label="打开用户中心" @click="accountOpen = true">
+          <span class="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-zinc-900 text-xs font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900">{{ auth.user?.email?.charAt(0).toUpperCase() || 'U' }}</span>
+          <span class="hidden max-w-44 truncate text-sm sm:block">{{ auth.user?.email }}</span>
+        </button>
       </header>
 
-      <section ref="messageArea" class="flex-1 overflow-y-auto px-5 py-8" @click="handleMessageClick">
-        <div v-if="!messages.length" class="mx-auto mt-[18vh] max-w-xl text-center">
-          <h1 class="text-3xl font-semibold tracking-tight">今天想写点什么？</h1>
-          <p class="mt-3 text-sm leading-6 text-[var(--app-muted)]">询问代码、调试思路或实现方案。AI 输出将实时显示。</p>
-        </div>
-        <div v-else class="mx-auto max-w-3xl space-y-7">
-          <article v-for="(message, index) in messages" :key="message.id ?? index" :data-message-id="message.id" :class="message.role === 'USER' ? 'flex justify-end' : ''">
-            <div v-if="message.role === 'USER'" class="max-w-[85%] whitespace-pre-wrap rounded-3xl bg-black/5 px-4 py-3 text-sm dark:bg-white/10">{{ message.content }}</div>
-            <div v-else class="min-w-0 w-full">
-              <div v-if="message.content" class="prose prose-sm max-w-none dark:prose-invert" v-html="render(message.content)" />
+      <div class="relative min-h-0 flex-1">
+        <section ref="messageArea" class="h-full overflow-y-auto px-5 py-8" @click="handleMessageClick" @scroll.passive="handleMessageScroll" @wheel.passive="pauseAutoFollow" @touchstart.passive="autoFollow = false">
+          <div v-if="!messages.length" class="mx-auto mt-[18vh] max-w-xl text-center">
+            <div class="mx-auto mb-5 grid h-12 w-12 place-items-center rounded-2xl bg-zinc-900 font-mono text-white shadow-sm dark:bg-white dark:text-zinc-900">&gt;_</div>
+            <h1 class="text-3xl font-semibold tracking-tight">今天想写点什么？</h1>
+            <p class="mt-3 text-sm leading-6 text-[var(--app-muted)]">询问代码、调试思路或实现方案。AI 输出将实时显示。</p>
+          </div>
+          <div v-else class="mx-auto max-w-3xl space-y-7 pb-3">
+            <article v-for="(message, index) in messages" :key="message.id ?? index" :data-message-id="message.id" :class="message.role === 'USER' ? 'flex justify-end' : ''">
+              <div v-if="message.role === 'USER'" class="max-w-[85%] whitespace-pre-wrap rounded-3xl bg-black/5 px-4 py-3 text-sm leading-6 dark:bg-white/10">{{ message.content }}</div>
+              <div v-else class="min-w-0 w-full">
+                <div v-if="message.content && message.status === 'GENERATING'" class="whitespace-pre-wrap text-sm leading-7">{{ message.content }}<span class="stream-cursor" aria-hidden="true" /></div>
+                <div v-else-if="message.content" class="prose prose-sm max-w-none dark:prose-invert" v-html="render(message.content)" />
               <div v-for="execution in executionsFor(message.id)" :key="execution.codeBlockIndex" class="mt-3 overflow-hidden rounded-xl border border-[var(--app-border)] bg-[var(--app-surface)] text-xs">
                 <div class="flex items-center justify-between border-b border-[var(--app-border)] px-3 py-2">
                   <span>代码块 {{ execution.codeBlockIndex + 1 }} · {{ execution.language || '准备运行' }}</span>
@@ -310,10 +365,12 @@ onMounted(initialize)
               <p v-if="message.status === 'FAILED'" class="mt-2 text-sm text-red-500">{{ message.errorMessage || '生成失败' }}</p>
               <p v-if="message.status === 'CANCELLED'" class="mt-2 text-xs text-[var(--app-muted)]">已停止生成</p>
               <el-button v-if="index === messages.length - 1 && message.status !== 'GENERATING'" class="mt-2" text size="small" :icon="RefreshRight" :disabled="generating" @click="regenerate">重新生成</el-button>
-            </div>
-          </article>
-        </div>
-      </section>
+              </div>
+            </article>
+          </div>
+        </section>
+        <el-button v-if="!autoFollow" class="!absolute bottom-4 left-1/2 !-translate-x-1/2 shadow-md" round :icon="ArrowDown" @click="scrollToBottom(true)">回到底部</el-button>
+      </div>
 
       <footer class="mx-auto w-full max-w-3xl px-4 pb-5">
         <div class="flex items-end gap-2 rounded-3xl border border-[var(--app-border)] bg-[var(--app-surface)] p-3 shadow-sm">
@@ -324,6 +381,28 @@ onMounted(initialize)
         <p class="mt-2 text-center text-xs text-[var(--app-muted)]">AI 可能会犯错，请检查生成的代码。</p>
       </footer>
     </main>
+
+    <el-drawer v-model="accountOpen" title="用户中心" size="min(92vw, 380px)">
+      <div class="flex h-full flex-col">
+        <div class="rounded-2xl border border-[var(--app-border)] bg-black/[0.025] p-5 dark:bg-white/5">
+          <div class="grid h-14 w-14 place-items-center rounded-full bg-zinc-900 text-lg font-semibold text-white dark:bg-white dark:text-zinc-900">{{ auth.user?.email?.charAt(0).toUpperCase() || 'U' }}</div>
+          <p class="mt-4 break-all font-medium">{{ auth.user?.email }}</p>
+          <div class="mt-3 flex gap-2 text-xs">
+            <span class="rounded-full bg-blue-500/10 px-2.5 py-1 text-blue-600 dark:text-blue-300">{{ auth.isAdmin ? '管理员' : '普通用户' }}</span>
+            <span class="rounded-full bg-black/5 px-2.5 py-1 text-[var(--app-muted)] dark:bg-white/10">ID {{ auth.user?.id }}</span>
+          </div>
+        </div>
+
+        <div class="mt-6 space-y-2">
+          <button class="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm hover:bg-black/5 dark:hover:bg-white/5" @click="openPasswordPage"><el-icon><Key /></el-icon>修改密码</button>
+          <router-link v-if="auth.isAdmin" class="flex items-center gap-3 rounded-xl px-3 py-3 text-sm hover:bg-black/5 dark:hover:bg-white/5" to="/admin/users" @click="accountOpen = false"><el-icon><Setting /></el-icon>管理后台</router-link>
+        </div>
+
+        <button class="mt-auto flex w-full items-center justify-center gap-2 rounded-xl border border-red-200 px-4 py-3 text-sm text-red-600 hover:bg-red-50 disabled:opacity-60 dark:border-red-900 dark:hover:bg-red-950/30" :disabled="loggingOut" @click="logout">
+          <el-icon><SwitchButton /></el-icon>{{ loggingOut ? '正在退出…' : '退出登录' }}
+        </button>
+      </div>
+    </el-drawer>
   </div>
 </template>
 
@@ -336,4 +415,6 @@ onMounted(initialize)
 :deep(.prose .code-toolbar button:hover) { color: white; }
 :deep(.prose code:not(pre code)) { border-radius: 0.3rem; background: color-mix(in srgb, currentColor 9%, transparent); padding: 0.15rem 0.35rem; }
 :deep(.prose p) { margin: 0.7rem 0; line-height: 1.75; }
+.stream-cursor { display: inline-block; width: 0.5rem; height: 1.05rem; margin-left: 0.15rem; vertical-align: -0.15rem; border-radius: 0.15rem; background: var(--app-accent); animation: blink 0.8s steps(2, start) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
 </style>

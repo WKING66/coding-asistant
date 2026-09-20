@@ -15,11 +15,17 @@
 | 范围 | 命令 | 结果 |
 | --- | --- | --- |
 | 后端 | `mvn test` | 17 项测试通过 |
-| 前端 | `pnpm test` | 1 项流式协议测试通过 |
+| 前端 | `pnpm test` | 3 项流式协议与打字机测试通过 |
 | 前端 | `pnpm build` | 类型检查和生产构建通过 |
 | Runner | `python -m unittest -v runner/test_runner.py` | 3 项运行规格测试通过 |
 | Compose | `docker compose --env-file .env.example config --quiet` | 配置校验通过 |
 | 依赖 | `pnpm audit --prod --audit-level high --registry=https://registry.npmjs.org` | 未发现已知漏洞 |
+
+### Windows 本地交互回归
+
+- 登录、注册、普通用户修改密码入口和用户中心抽屉均通过浏览器实测，退出入口可见且调用统一认证 Store。
+- 真实模型长回复使用打字机增量显示，生成光标位于文本末尾，消息区保持跟随底部；用户主动向上浏览时可暂停跟随并一键返回底部。
+- Windows 不启动 Docker；本地 Java 通过 SSH 隧道调用虚拟机 Runner，AI 原始 Java、Python、JavaScript 代码块均执行为 `SUCCEEDED` 并返回预期输出。
 
 ## 3. Linux 端到端验证
 

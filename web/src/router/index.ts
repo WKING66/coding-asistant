@@ -57,7 +57,6 @@ router.beforeEach(async (to) => {
     if (!auth.isLoggedIn) return { path: '/login', query: { redirect: to.fullPath } }
     // 初始管理员在完成改密前不能进入其他业务页面。
     if (auth.user?.mustChangePassword && to.path !== '/change-password') return '/change-password'
-    if (!auth.user?.mustChangePassword && to.path === '/change-password') return '/chat'
   }
 
   if (to.meta.requiresAdmin) {

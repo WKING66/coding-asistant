@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { reactive, ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { Lock, Message } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
+import AuthShell from '@/components/AuthShell.vue'
 import { useAuthStore } from '@/stores/auth'
 
 const form = reactive({ email: '', password: '' })
@@ -9,11 +11,13 @@ const submitting = ref(false)
 const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
+const canSubmit = computed(() => form.email.trim() && form.password)
 
 async function submit() {
+  if (!canSubmit.value || submitting.value) return
   submitting.value = true
   try {
-    await auth.login(form.email, form.password)
+    await auth.login(form.email.trim(), form.password)
     await router.replace(String(route.query.redirect ?? '/chat'))
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '登录失败')
@@ -24,14 +28,10 @@ async function submit() {
 </script>
 
 <template>
-  <main class="flex min-h-screen items-center justify-center bg-[var(--app-bg)] px-6">
-    <section class="w-full max-w-sm">
-      <h1 class="text-center text-3xl font-semibold tracking-tight">欢迎回来</h1>
-      <p class="mt-2 text-center text-sm text-[var(--app-muted)]">登录 AI 编程助手</p>
-
-      <el-form class="mt-8" label-position="top" @submit.prevent="submit">
+  <AuthShell title="欢迎回来" subtitle="使用你的邮箱账号继续编程对话">
+      <el-form label-position="top" @submit.prevent="submit">
         <el-form-item label="邮箱">
-          <el-input v-model="form.email" type="email" size="large" autocomplete="email" />
+          <el-input v-model="form.email" type="email" size="large" autocomplete="email" placeholder="name@example.com" :prefix-icon="Message" />
         </el-form-item>
         <el-form-item label="密码">
           <el-input
@@ -40,17 +40,18 @@ async function submit() {
             size="large"
             show-password
             autocomplete="current-password"
+            placeholder="输入登录密码"
+            :prefix-icon="Lock"
           />
         </el-form-item>
-        <el-button class="mt-2 w-full" type="primary" size="large" native-type="submit" :loading="submitting">
+        <el-button class="mt-2 w-full" type="primary" size="large" native-type="submit" :loading="submitting" :disabled="!canSubmit">
           登录
         </el-button>
       </el-form>
 
-      <p class="mt-6 text-center text-sm text-[var(--app-muted)]">
+      <template #footer><p class="mt-7 text-center text-sm text-[var(--app-muted)]">
         还没有账号？
         <router-link class="text-[var(--app-accent)] hover:underline" to="/register">邮箱注册</router-link>
-      </p>
-    </section>
-  </main>
+      </p></template>
+  </AuthShell>
 </template>

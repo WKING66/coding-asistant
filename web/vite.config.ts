@@ -5,6 +5,8 @@ import { ElementPlusResolver } from 'unplugin-vue-components/resolvers'
 import Components from 'unplugin-vue-components/vite'
 import { defineConfig } from 'vite'
 
+const apiProxyTarget = process.env.VITE_API_PROXY_TARGET ?? 'http://localhost:9123'
+
 export default defineConfig({
   plugins: [vue(), tailwindcss(), Components({ resolvers: [ElementPlusResolver()] })],
   resolve: {
@@ -15,7 +17,7 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      '/api': 'http://localhost:9123',
+      '/api': apiProxyTarget,
     },
   },
 })
