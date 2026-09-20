@@ -1,7 +1,7 @@
 # AI 编程助手开发文档
 
-> 状态：草案，待审核
-> 文档版本：0.1
+> 状态：第一版已实现，待产品验收
+> 文档版本：1.0
 > 外部同步：未同步飞书
 
 ## 1. 技术栈
@@ -45,7 +45,9 @@
 │   ├── requirements.md
 │   ├── development.md
 │   ├── api.md
-│   └── roadmap.md
+│   ├── roadmap.md
+│   ├── acceptance.md
+│   └── phase-2-plan.md
 ├── docker-compose.yml
 └── .env.example
 ```
@@ -200,8 +202,8 @@ Runner 最低限制：
 - 生产环境通过部署平台或环境变量注入。
 - Spring Boot 默认使用 `dev` profile；生产环境必须显式设置 `SPRING_PROFILES_ACTIVE=prod`。
 - `application-prod.yml` 不提供数据库或 Redis 凭据默认值，生产启动时必须通过环境变量注入。
-- 邮箱注册依赖 SMTP；生产环境通过 `MAIL_HOST`、`MAIL_USERNAME`、`MAIL_PASSWORD` 等环境变量注入，后续管理后台 SMTP 配置完成后迁移到加密数据库配置。
-- 模型 API Key 和 SMTP 密码使用 AES-GCM 加密，主密钥不进入数据库。
+- 邮箱注册依赖 SMTP；第一版通过 `MAIL_HOST`、`MAIL_USERNAME`、`MAIL_PASSWORD` 等生产环境变量注入。后台动态配置进入第二阶段。
+- 模型 API Key 使用 AES-GCM 加密，主密钥不进入数据库；SMTP 密码不写入数据库。
 
 ## 11. Git 工作流
 
@@ -235,3 +237,5 @@ Runner 最低限制：
 - 前端：`pnpm typecheck`、`pnpm test`、`pnpm build`。
 - 安全边界和非平凡解析逻辑必须有自动化测试。
 - 合并前检查 `git diff`，不得混入密钥和无关文件。
+
+第一版的实际 Linux 部署与端到端结果见 [验收记录](acceptance.md)。

@@ -8,7 +8,7 @@ RUN mvn -q -DskipTests package
 FROM eclipse-temurin:21-jre-alpine
 RUN addgroup -S app && adduser -S -G app app
 WORKDIR /app
-COPY --from=build /build/target/server-*.jar /app/server.jar
+COPY --from=build --chown=app:app /build/target/server-*.jar /app/server.jar
 USER app
 EXPOSE 8080
 ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-jar", "/app/server.jar"]

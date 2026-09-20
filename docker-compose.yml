@@ -46,7 +46,7 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "-", "http://localhost:9130/health"]
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:9130/health"]
       interval: 10s
       timeout: 5s
       retries: 20
@@ -81,7 +81,7 @@ services:
       runner:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "-", "http://localhost:8080/actuator/health"]
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:8080/api/system/health"]
       interval: 10s
       timeout: 5s
       retries: 20

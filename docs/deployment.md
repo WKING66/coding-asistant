@@ -48,6 +48,8 @@ docker compose exec -T mysql sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" coding
 
 4. 删除服务器上的 `production-admin.sql`。管理员首次登录后会被强制修改临时密码。
 
+凭据文件和私有 SQL 必须设置为 `600`，且不得放入仓库目录的 Git 跟踪范围。若由容器生成文件，先把文件所有权改回部署用户再保存。
+
 ## 5. HTTPS
 
 Compose 中的 Web 容器在 `${HTTP_PORT}` 提供 HTTP，并已代理 `/api` 和 SSE。生产环境应使用宿主机 Nginx、云负载均衡或 CDN 终止 TLS，再转发到 `127.0.0.1:${HTTP_PORT}`。
@@ -71,6 +73,8 @@ curl --fail https://your-domain.example/api/system/health
 docker compose ps
 docker compose logs --tail=200 server runner
 ```
+
+Compose 使用 `/api/system/health` 作为后端存活探针。Actuator 的聚合健康状态会包含 SMTP；邮件服务未配置或临时不可用时可能返回 `503`，但不应阻止登录、聊天和管理功能启动。
 
 升级时先备份 MySQL 数据卷，再执行：
 

@@ -26,4 +26,4 @@ docs/            需求与开发文档
 
 生产环境必须设置 `SPRING_PROFILES_ACTIVE=prod`，数据库和 Redis 连接信息全部通过环境变量注入；缺少必需变量时应用将拒绝启动。
 
-详细说明见 [需求文档](docs/requirements.md)、[开发文档](docs/development.md)、[Swagger 接口文档](docs/api.md)、[生产部署文档](docs/deployment.md)和[任务排期表](docs/roadmap.md)。
+详细说明见 [需求文档](docs/requirements.md)、[开发文档](docs/development.md)、[Swagger 接口文档](docs/api.md)、[生产部署文档](docs/deployment.md)、[第一版验收记录](docs/acceptance.md)、[任务排期表](docs/roadmap.md)和[第二阶段建议计划](docs/phase-2-plan.md)。

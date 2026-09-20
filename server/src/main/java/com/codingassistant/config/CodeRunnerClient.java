@@ -17,17 +17,15 @@ import java.util.Map;
 @Component
 public class CodeRunnerClient {
 
-    private final ObjectMapper objectMapper;
+    private final ObjectMapper objectMapper = new ObjectMapper();
     private final HttpClient httpClient;
     private final URI runUri;
     private final String token;
     private final Duration timeout;
 
-    public CodeRunnerClient(ObjectMapper objectMapper,
-                            @Value("${app.runner.base-url}") String baseUrl,
+    public CodeRunnerClient(@Value("${app.runner.base-url}") String baseUrl,
                             @Value("${app.runner.token}") String token,
                             @Value("${app.runner.request-timeout-seconds:15}") long timeoutSeconds) {
-        this.objectMapper = objectMapper;
         this.httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
         this.runUri = URI.create(baseUrl + "/run");
         this.token = token;
