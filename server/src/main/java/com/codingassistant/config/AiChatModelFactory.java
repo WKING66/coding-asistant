@@ -12,6 +12,9 @@ import org.springframework.stereotype.Component;
 
 import java.time.Duration;
 
+import static com.codingassistant.common.BusinessConstants.ErrorCode.PROVIDER_KEY_MISSING;
+import static com.codingassistant.common.BusinessConstants.ProviderType.OLLAMA;
+
 /**
  * 根据数据库中的服务商和模型配置创建独立客户端，避免把动态密钥写入 Spring 全局配置。
  */
@@ -26,8 +29,8 @@ public class AiChatModelFactory {
 
     public OpenAiChatModel create(ModelProvider provider, ModelConfig model) {
         String apiKey = provider.getApiKeyCiphertext() == null ? "" : secretCipher.decrypt(provider.getApiKeyCiphertext());
-        if (apiKey.isBlank() && !"OLLAMA".equals(provider.getProviderType())) {
-            throw new ApiException(2003, HttpStatus.SERVICE_UNAVAILABLE, "模型服务商尚未配置 API Key");
+        if (apiKey.isBlank() && !OLLAMA.equals(provider.getProviderType())) {
+            throw new ApiException(PROVIDER_KEY_MISSING, HttpStatus.SERVICE_UNAVAILABLE, "模型服务商尚未配置 API Key");
         }
 
         OpenAiChatOptions.Builder options = OpenAiChatOptions.builder()

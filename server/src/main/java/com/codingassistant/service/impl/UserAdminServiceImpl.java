@@ -17,6 +17,14 @@ import org.springframework.stereotype.Service;
 import java.util.List;
 import java.util.Locale;
 
+import static com.codingassistant.common.BusinessConstants.ErrorCode.USER_EXISTS;
+import static com.codingassistant.common.BusinessConstants.ErrorCode.USER_NOT_FOUND;
+import static com.codingassistant.common.BusinessConstants.ErrorCode.VALIDATION;
+import static com.codingassistant.common.BusinessConstants.UserRole.ADMIN;
+import static com.codingassistant.common.BusinessConstants.UserRole.USER;
+import static com.codingassistant.common.BusinessConstants.UserStatus.ACTIVE;
+import static com.codingassistant.common.BusinessConstants.UserStatus.DISABLED;
+
 @Service
 public class UserAdminServiceImpl implements UserAdminService {
 
@@ -44,19 +52,19 @@ public class UserAdminServiceImpl implements UserAdminService {
         try {
             passwordHasher.validate(password);
         } catch (IllegalArgumentException exception) {
-            throw new ApiException(1001, HttpStatus.BAD_REQUEST, exception.getMessage());
+            throw new ApiException(VALIDATION, HttpStatus.BAD_REQUEST, exception.getMessage());
         }
 
         AppUser admin = new AppUser();
         admin.setEmail(email);
         admin.setPasswordHash(passwordHasher.hash(password));
-        admin.setRole("ADMIN");
-        admin.setStatus("ACTIVE");
+        admin.setRole(ADMIN);
+        admin.setStatus(ACTIVE);
         admin.setMustChangePassword(true);
         try {
             userMapper.insert(admin);
         } catch (DuplicateKeyException exception) {
-            throw new ApiException(1002, HttpStatus.CONFLICT, "该邮箱已注册");
+            throw new ApiException(USER_EXISTS, HttpStatus.CONFLICT, "该邮箱已注册");
         }
         return UserSummary.from(admin);
     }
@@ -65,14 +73,14 @@ public class UserAdminServiceImpl implements UserAdminService {
     public UserSummary updateStatus(long id, String status) {
         AppUser user = userMapper.selectById(id);
         if (user == null) {
-            throw new ApiException(1404, HttpStatus.NOT_FOUND, "用户不存在");
+            throw new ApiException(USER_NOT_FOUND, HttpStatus.NOT_FOUND, "用户不存在");
         }
-        if (!"USER".equals(user.getRole())) {
-            throw new ApiException(1001, HttpStatus.BAD_REQUEST, "管理员状态不能在此修改");
+        if (!USER.equals(user.getRole())) {
+            throw new ApiException(VALIDATION, HttpStatus.BAD_REQUEST, "管理员状态不能在此修改");
         }
         user.setStatus(status);
         userMapper.updateById(user);
-        if ("DISABLED".equals(status)) {
+        if (DISABLED.equals(status)) {
             // 禁用必须立即作用于已有 Token，不能只阻止下一次登录。
             StpUtil.logout(id);
         }

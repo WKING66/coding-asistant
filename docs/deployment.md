@@ -76,6 +76,8 @@ docker compose logs --tail=200 server runner
 
 Compose 使用 `/api/system/health` 作为后端存活探针。Actuator 的聚合健康状态会包含 SMTP；邮件服务未配置或临时不可用时可能返回 `503`，但不应阻止登录、聊天和管理功能启动。
 
+SMTP 587 端口通常使用 `MAIL_STARTTLS=true`、`MAIL_SSL=false`；QQ 邮箱等 465 端口使用 `MAIL_STARTTLS=false`、`MAIL_SSL=true`。账号和授权码只能写入服务器私有 `.env` 或部署平台密钥变量。
+
 升级时先备份 MySQL 数据卷，再执行：
 
 ```bash

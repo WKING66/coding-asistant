@@ -1,9 +1,14 @@
 package com.codingassistant.service;
 
+import com.codingassistant.common.BusinessConstants;
 import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.time.LocalDateTime;
 import java.util.List;
+
+import static com.codingassistant.common.BusinessConstants.CodeLanguage.JAVA;
+import static com.codingassistant.common.BusinessConstants.CodeLanguage.JAVASCRIPT;
+import static com.codingassistant.common.BusinessConstants.CodeLanguage.PYTHON;
 
 public interface CodeExecutionService {
 
@@ -20,8 +25,8 @@ public interface CodeExecutionService {
             @Schema(description = "运行记录 ID") Long id,
             @Schema(description = "助手消息 ID") Long messageId,
             @Schema(description = "代码块序号，从 0 开始") Integer codeBlockIndex,
-            @Schema(description = "服务端识别的语言", allowableValues = {"java", "python", "javascript"}) String language,
-            @Schema(description = "运行状态", allowableValues = {"RUNNING", "SUCCEEDED", "FAILED", "TIMED_OUT"}) String status,
+            @Schema(description = "服务端识别的语言", allowableValues = {JAVA, PYTHON, JAVASCRIPT}) String language,
+            @Schema(description = "运行状态", allowableValues = {BusinessConstants.ExecutionStatus.RUNNING, BusinessConstants.ExecutionStatus.SUCCEEDED, BusinessConstants.ExecutionStatus.FAILED, BusinessConstants.ExecutionStatus.TIMED_OUT}) String status,
             @Schema(description = "标准输出") String stdout,
             @Schema(description = "标准错误") String stderr,
             @Schema(description = "进程退出码；超时时可为空") Integer exitCode,

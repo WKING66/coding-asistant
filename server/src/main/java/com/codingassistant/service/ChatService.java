@@ -1,5 +1,6 @@
 package com.codingassistant.service;
 
+import com.codingassistant.common.BusinessConstants;
 import io.swagger.v3.oas.annotations.media.Schema;
 import reactor.core.publisher.Flux;
 
@@ -38,9 +39,9 @@ public interface ChatService {
 
     record MessageView(
                        @Schema(description = "消息 ID") Long id,
-                       @Schema(description = "消息角色", allowableValues = {"USER", "ASSISTANT"}) String role,
+                       @Schema(description = "消息角色", allowableValues = {BusinessConstants.MessageRole.USER, BusinessConstants.MessageRole.ASSISTANT}) String role,
                        @Schema(description = "消息原始 Markdown 内容") String content,
-                       @Schema(description = "生成状态", allowableValues = {"GENERATING", "COMPLETED", "FAILED", "CANCELLED"}) String status,
+                       @Schema(description = "生成状态", allowableValues = {BusinessConstants.MessageStatus.GENERATING, BusinessConstants.MessageStatus.COMPLETED, BusinessConstants.MessageStatus.FAILED, BusinessConstants.MessageStatus.CANCELLED}) String status,
                        @Schema(description = "失败原因；非失败消息不返回") String errorMessage,
                        @Schema(description = "创建时间") LocalDateTime createdAt) {
     }

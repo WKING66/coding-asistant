@@ -15,6 +15,7 @@ import com.codingassistant.mapper.ConversationMapper;
 import com.codingassistant.mapper.ModelConfigMapper;
 import com.codingassistant.mapper.ModelProviderMapper;
 import com.codingassistant.service.ChatService;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.UserMessage;
@@ -34,6 +35,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import static com.codingassistant.common.BusinessConstants.ErrorCode.CONVERSATION_NOT_FOUND;
+import static com.codingassistant.common.BusinessConstants.ErrorCode.MODEL_NOT_FOUND;
+import static com.codingassistant.common.BusinessConstants.ErrorCode.VALIDATION;
+import static com.codingassistant.common.BusinessConstants.MessageRole.ASSISTANT;
+import static com.codingassistant.common.BusinessConstants.MessageRole.USER;
+import static com.codingassistant.common.BusinessConstants.MessageStatus.CANCELLED;
+import static com.codingassistant.common.BusinessConstants.MessageStatus.COMPLETED;
+import static com.codingassistant.common.BusinessConstants.MessageStatus.FAILED;
+import static com.codingassistant.common.BusinessConstants.MessageStatus.GENERATING;
+
+@Slf4j
 @Service
 public class ChatServiceImpl implements ChatService {
 
@@ -71,8 +83,8 @@ public class ChatServiceImpl implements ChatService {
         // 这里用同步事务保证会话、用户消息和占位助手消息要么全部写入，要么全部回滚。
         PreparedMessages prepared = transactionTemplate.execute(status -> {
             Conversation conversation = prepareConversation(conversationId, userId, modelId, content);
-            ChatMessage userMessage = insertMessage(conversation.getId(), "USER", content, "COMPLETED");
-            ChatMessage assistantMessage = insertMessage(conversation.getId(), "ASSISTANT", "", "GENERATING");
+            ChatMessage userMessage = insertMessage(conversation.getId(), USER, content, COMPLETED);
+            ChatMessage assistantMessage = insertMessage(conversation.getId(), ASSISTANT, "", GENERATING);
             return new PreparedMessages(conversation, userMessage, assistantMessage);
         });
         if (prepared == null) throw new IllegalStateException("创建会话失败");
@@ -84,7 +96,7 @@ public class ChatServiceImpl implements ChatService {
         long userId = StpUtil.getLoginIdAsLong();
         Conversation conversation = requireOwnedConversation(conversationId, userId);
         if (conversation.getModelId() == null) {
-            throw new ApiException(1001, HttpStatus.BAD_REQUEST, "当前会话未记录可用模型");
+            throw new ApiException(VALIDATION, HttpStatus.BAD_REQUEST, "当前会话未记录可用模型");
         }
         ModelConfig model = requireEnabledModel(conversation.getModelId());
         ModelProvider provider = requireEnabledProvider(model.getProviderId());
@@ -123,12 +135,15 @@ public class ChatServiceImpl implements ChatService {
                         deltas,
                         Flux.defer(() -> {
                             finished.set(true);
-                            updateMessage(assistantMessage.getId(), answer.toString(), "COMPLETED", null);
+                            updateMessage(assistantMessage.getId(), answer.toString(), COMPLETED, null);
                             return Flux.just(event("done", Map.of("messageId", assistantMessage.getId())));
                         }))
                 .onErrorResume(exception -> {
                     finished.set(true);
-                    updateMessage(assistantMessage.getId(), answer.toString(), "FAILED", "模型生成失败");
+                    // 不记录提示词和密钥，只保留定位模型、会话和消息所需的标识。
+                    log.error("Model stream failed: modelId={}, conversationId={}, assistantMessageId={}",
+                            model.getId(), conversation.getId(), assistantMessage.getId(), exception);
+                    updateMessage(assistantMessage.getId(), answer.toString(), FAILED, "模型生成失败");
                     return Flux.just(event("error", Map.of(
                             "messageId", assistantMessage.getId(),
                             "message", "模型生成失败，请稍后重试")));
@@ -136,7 +151,7 @@ public class ChatServiceImpl implements ChatService {
                 .doOnCancel(() -> {
                     // 浏览器 AbortController 会取消订阅，保留已生成内容并记录 CANCELLED。
                     if (finished.compareAndSet(false, true)) {
-                        updateMessage(assistantMessage.getId(), answer.toString(), "CANCELLED", null);
+                        updateMessage(assistantMessage.getId(), answer.toString(), CANCELLED, null);
                     }
                 });
     }
@@ -213,19 +228,19 @@ public class ChatServiceImpl implements ChatService {
                 .eq(ChatMessage::getConversationId, conversation.getId())
                 .orderByDesc(ChatMessage::getId)
                 .last("LIMIT 2"));
-        if (latest.size() < 2 || !"ASSISTANT".equals(latest.get(0).getRole())
-                || !"USER".equals(latest.get(1).getRole())) {
-            throw new ApiException(1001, HttpStatus.BAD_REQUEST, "当前会话没有可重新生成的回复");
+        if (latest.size() < 2 || !ASSISTANT.equals(latest.get(0).getRole())
+                || !USER.equals(latest.get(1).getRole())) {
+            throw new ApiException(VALIDATION, HttpStatus.BAD_REQUEST, "当前会话没有可重新生成的回复");
         }
         ChatMessage assistant = latest.get(0);
-        if ("GENERATING".equals(assistant.getStatus())) {
-            throw new ApiException(1001, HttpStatus.BAD_REQUEST, "当前回复仍在生成中");
+        if (GENERATING.equals(assistant.getStatus())) {
+            throw new ApiException(VALIDATION, HttpStatus.BAD_REQUEST, "当前回复仍在生成中");
         }
-        updateMessage(assistant.getId(), "", "GENERATING", null);
+        updateMessage(assistant.getId(), "", GENERATING, null);
         conversation.setUpdatedAt(LocalDateTime.now());
         conversationMapper.updateById(conversation);
         assistant.setContent("");
-        assistant.setStatus("GENERATING");
+        assistant.setStatus(GENERATING);
         assistant.setErrorMessage(null);
         return new PreparedMessages(conversation, latest.get(1), assistant);
     }
@@ -234,7 +249,7 @@ public class ChatServiceImpl implements ChatService {
         Conversation conversation = conversationMapper.selectOne(new LambdaQueryWrapper<Conversation>()
                 .eq(Conversation::getId, id)
                 .eq(Conversation::getUserId, userId));
-        if (conversation == null) throw new ApiException(3404, HttpStatus.NOT_FOUND, "会话不存在");
+        if (conversation == null) throw new ApiException(CONVERSATION_NOT_FOUND, HttpStatus.NOT_FOUND, "会话不存在");
         return conversation;
     }
 
@@ -242,7 +257,7 @@ public class ChatServiceImpl implements ChatService {
         ModelConfig model = modelMapper.selectOne(new LambdaQueryWrapper<ModelConfig>()
                 .eq(ModelConfig::getId, id)
                 .eq(ModelConfig::isEnabled, true));
-        if (model == null) throw new ApiException(2404, HttpStatus.NOT_FOUND, "模型不存在或未启用");
+        if (model == null) throw new ApiException(MODEL_NOT_FOUND, HttpStatus.NOT_FOUND, "模型不存在或未启用");
         return model;
     }
 
@@ -250,7 +265,7 @@ public class ChatServiceImpl implements ChatService {
         ModelProvider provider = providerMapper.selectOne(new LambdaQueryWrapper<ModelProvider>()
                 .eq(ModelProvider::getId, id)
                 .eq(ModelProvider::isEnabled, true));
-        if (provider == null) throw new ApiException(2404, HttpStatus.NOT_FOUND, "模型服务商不存在或未启用");
+        if (provider == null) throw new ApiException(MODEL_NOT_FOUND, HttpStatus.NOT_FOUND, "模型服务商不存在或未启用");
         return provider;
     }
 
@@ -268,13 +283,13 @@ public class ChatServiceImpl implements ChatService {
         // SQL 先倒序取最近 N 条以避免全表加载，再恢复为模型需要的时间正序。
         List<ChatMessage> stored = new ArrayList<>(messageMapper.selectList(new LambdaQueryWrapper<ChatMessage>()
                 .eq(ChatMessage::getConversationId, conversationId)
-                .eq(ChatMessage::getStatus, "COMPLETED")
-                .in(ChatMessage::getRole, "USER", "ASSISTANT")
+                .eq(ChatMessage::getStatus, COMPLETED)
+                .in(ChatMessage::getRole, USER, ASSISTANT)
                 .orderByDesc(ChatMessage::getId)
                 .last("LIMIT " + CONTEXT_MESSAGE_LIMIT)));
         Collections.reverse(stored);
         return stored.stream()
-                .map(message -> "USER".equals(message.getRole())
+                .map(message -> USER.equals(message.getRole())
                         ? (Message) new UserMessage(message.getContent())
                         : new AssistantMessage(message.getContent()))
                 .toList();

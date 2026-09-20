@@ -1,5 +1,6 @@
 package com.codingassistant.service;
 
+import com.codingassistant.common.BusinessConstants;
 import com.codingassistant.entity.AppUser;
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -23,8 +24,8 @@ public interface UserAdminService {
     record UserSummary(
                        @Schema(description = "用户 ID") Long id,
                        @Schema(description = "邮箱账号") String email,
-                       @Schema(description = "角色", allowableValues = {"USER", "ADMIN"}) String role,
-                       @Schema(description = "账号状态", allowableValues = {"ACTIVE", "DISABLED"}) String status,
+                       @Schema(description = "角色", allowableValues = {BusinessConstants.UserRole.USER, BusinessConstants.UserRole.ADMIN}) String role,
+                       @Schema(description = "账号状态", allowableValues = {BusinessConstants.UserStatus.ACTIVE, BusinessConstants.UserStatus.DISABLED}) String status,
                        @Schema(description = "是否必须修改初始密码") boolean mustChangePassword,
                        @Schema(description = "创建时间") LocalDateTime createdAt) {
         public static UserSummary from(AppUser user) {

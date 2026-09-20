@@ -19,6 +19,7 @@ spring:
         properties:
             "[mail.smtp.auth]": true
             "[mail.smtp.starttls.enable]": ${MAIL_STARTTLS:true}
+            "[mail.smtp.ssl.enable]": ${MAIL_SSL:false}
 
 server:
     port: ${SERVER_PORT:8080}

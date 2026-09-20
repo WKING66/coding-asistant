@@ -2,6 +2,8 @@ spring:
     config:
         activate:
             on-profile: dev
+        # 本地私有配置被 Git 忽略；不存在时仍可启动开发环境。
+        import: optional:classpath:application-local.yml
     datasource:
         url: ${MYSQL_URL:jdbc:mysql://localhost:13306/coding_assistant?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai}
         username: ${MYSQL_USER:root}

@@ -1,5 +1,6 @@
 package com.codingassistant.service;
 
+import com.codingassistant.common.BusinessConstants;
 import com.codingassistant.entity.AppUser;
 import io.swagger.v3.oas.annotations.media.Schema;
 
@@ -20,7 +21,7 @@ public interface AuthService {
     record CurrentUser(
             @Schema(description = "用户 ID", example = "1") Long id,
             @Schema(description = "邮箱账号", example = "user@example.com") String email,
-            @Schema(description = "用户角色", allowableValues = {"USER", "ADMIN"}) String role,
+            @Schema(description = "用户角色", allowableValues = {BusinessConstants.UserRole.USER, BusinessConstants.UserRole.ADMIN}) String role,
             @Schema(description = "是否必须先修改初始密码") boolean mustChangePassword) {
         public static CurrentUser from(AppUser user) {
             return new CurrentUser(user.getId(), user.getEmail(), user.getRole(), user.isMustChangePassword());

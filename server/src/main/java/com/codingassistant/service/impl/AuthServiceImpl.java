@@ -9,6 +9,7 @@ import com.codingassistant.service.AuthService;
 import com.codingassistant.service.AuthService.CurrentUser;
 import com.codingassistant.service.AuthService.LoginResult;
 import com.codingassistant.util.PasswordHasher;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
@@ -23,6 +24,12 @@ import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.Locale;
 
+import static com.codingassistant.common.BusinessConstants.ErrorCode.*;
+import static com.codingassistant.common.BusinessConstants.RedisKey.*;
+import static com.codingassistant.common.BusinessConstants.UserRole.USER;
+import static com.codingassistant.common.BusinessConstants.UserStatus.ACTIVE;
+
+@Slf4j
 @Service
 public class AuthServiceImpl implements AuthService {
 
@@ -56,18 +63,18 @@ public class AuthServiceImpl implements AuthService {
     public void sendRegistrationCode(String rawEmail, String sourceIp) {
         String email = normalizeEmail(rawEmail);
         if (findByEmail(email) != null) {
-            throw new ApiException(1002, HttpStatus.CONFLICT, "该邮箱已注册");
+            throw new ApiException(USER_EXISTS, HttpStatus.CONFLICT, "该邮箱已注册");
         }
 
         enforceIpLimit(sourceIp);
-        String cooldownKey = "auth:register:cooldown:" + email;
+        String cooldownKey = REGISTER_COOLDOWN + email;
         Boolean allowed = redis.opsForValue().setIfAbsent(cooldownKey, "1", SEND_COOLDOWN);
         if (!Boolean.TRUE.equals(allowed)) {
-            throw new ApiException(1006, HttpStatus.TOO_MANY_REQUESTS, "验证码发送过于频繁");
+            throw new ApiException(RATE_LIMITED, HttpStatus.TOO_MANY_REQUESTS, "验证码发送过于频繁");
         }
 
         String code = "%06d".formatted(secureRandom.nextInt(1_000_000));
-        String codeKey = "auth:register:code:" + email;
+        String codeKey = REGISTER_CODE + email;
         redis.opsForValue().set(codeKey, code, CODE_TTL);
 
         try {
@@ -76,7 +83,8 @@ public class AuthServiceImpl implements AuthService {
             // 邮件未发出时撤销验证码和冷却键，允许用户修复配置后立即重试。
             redis.delete(codeKey);
             redis.delete(cooldownKey);
-            throw new ApiException(1007, HttpStatus.SERVICE_UNAVAILABLE, "邮件服务暂不可用");
+            log.error("Failed to send registration code to {}", email, exception);
+            throw new ApiException(MAIL_UNAVAILABLE, HttpStatus.SERVICE_UNAVAILABLE, "邮件服务暂不可用");
         }
     }
 
@@ -90,18 +98,18 @@ public class AuthServiceImpl implements AuthService {
         AppUser user = new AppUser();
         user.setEmail(email);
         user.setPasswordHash(passwordHasher.hash(password));
-        user.setRole("USER");
-        user.setStatus("ACTIVE");
+        user.setRole(USER);
+        user.setStatus(ACTIVE);
         user.setMustChangePassword(false);
 
         try {
             userMapper.insert(user);
         } catch (DuplicateKeyException exception) {
-            throw new ApiException(1002, HttpStatus.CONFLICT, "该邮箱已注册");
+            throw new ApiException(USER_EXISTS, HttpStatus.CONFLICT, "该邮箱已注册");
         }
 
-        redis.delete("auth:register:code:" + email);
-        redis.delete("auth:register:attempts:" + email);
+        redis.delete(REGISTER_CODE + email);
+        redis.delete(REGISTER_ATTEMPTS + email);
         return startSession(user);
     }
 
@@ -110,10 +118,10 @@ public class AuthServiceImpl implements AuthService {
         AppUser user = findByEmail(normalizeEmail(rawEmail));
         // 未注册邮箱与密码错误返回同一消息，避免接口泄露账号是否存在。
         if (user == null || !passwordHasher.matches(password, user.getPasswordHash())) {
-            throw new ApiException(1003, HttpStatus.UNAUTHORIZED, "邮箱或密码错误");
+            throw new ApiException(INVALID_CREDENTIALS, HttpStatus.UNAUTHORIZED, "邮箱或密码错误");
         }
-        if (!"ACTIVE".equals(user.getStatus())) {
-            throw new ApiException(1004, HttpStatus.FORBIDDEN, "账号已被禁用");
+        if (!ACTIVE.equals(user.getStatus())) {
+            throw new ApiException(USER_DISABLED, HttpStatus.FORBIDDEN, "账号已被禁用");
         }
         return startSession(user);
     }
@@ -123,7 +131,7 @@ public class AuthServiceImpl implements AuthService {
         AppUser user = userMapper.selectById(StpUtil.getLoginIdAsLong());
         if (user == null) {
             StpUtil.logout();
-            throw new ApiException(1401, HttpStatus.UNAUTHORIZED, "登录状态无效");
+            throw new ApiException(UNAUTHORIZED, HttpStatus.UNAUTHORIZED, "登录状态无效");
         }
         return CurrentUser.from(user);
     }
@@ -132,11 +140,11 @@ public class AuthServiceImpl implements AuthService {
     public CurrentUser changePassword(String currentPassword, String newPassword) {
         AppUser user = userMapper.selectById(StpUtil.getLoginIdAsLong());
         if (user == null || !passwordHasher.matches(currentPassword, user.getPasswordHash())) {
-            throw new ApiException(1003, HttpStatus.BAD_REQUEST, "当前密码错误");
+            throw new ApiException(INVALID_CREDENTIALS, HttpStatus.BAD_REQUEST, "当前密码错误");
         }
         validatePassword(newPassword);
         if (passwordHasher.matches(newPassword, user.getPasswordHash())) {
-            throw new ApiException(1001, HttpStatus.BAD_REQUEST, "新密码不能与当前密码相同");
+            throw new ApiException(VALIDATION, HttpStatus.BAD_REQUEST, "新密码不能与当前密码相同");
         }
         user.setPasswordHash(passwordHasher.hash(newPassword));
         user.setMustChangePassword(false);
@@ -160,13 +168,13 @@ public class AuthServiceImpl implements AuthService {
     }
 
     private void verifyRegistrationCode(String email, String submittedCode) {
-        String codeKey = "auth:register:code:" + email;
+        String codeKey = REGISTER_CODE + email;
         String expectedCode = redis.opsForValue().get(codeKey);
         if (expectedCode != null && expectedCode.equals(submittedCode)) {
             return;
         }
 
-        String attemptsKey = "auth:register:attempts:" + email;
+        String attemptsKey = REGISTER_ATTEMPTS + email;
         Long attempts = redis.opsForValue().increment(attemptsKey);
         // Redis 3.2 不支持原子 INCR+EXPIRE，这里仅在首次计数时补过期时间。
         if (attempts != null && attempts == 1) {
@@ -176,18 +184,18 @@ public class AuthServiceImpl implements AuthService {
             // 达到上限后删除验证码，即使攻击者随后猜中也必须重新发送。
             redis.delete(codeKey);
         }
-        throw new ApiException(1005, HttpStatus.BAD_REQUEST, "验证码无效或已过期");
+        throw new ApiException(VERIFICATION_CODE_INVALID, HttpStatus.BAD_REQUEST, "验证码无效或已过期");
     }
 
     private void enforceIpLimit(String sourceIp) {
-        String key = "auth:register:ip:" + sourceIp;
+        String key = REGISTER_IP + sourceIp;
         Long count = redis.opsForValue().increment(key);
         // 固定窗口从第一次请求开始计时；首版无需为低频验证码请求引入 Lua 脚本。
         if (count != null && count == 1) {
             redis.expire(key, IP_WINDOW);
         }
         if (count != null && count > IP_SEND_LIMIT) {
-            throw new ApiException(1006, HttpStatus.TOO_MANY_REQUESTS, "当前网络请求验证码次数过多");
+            throw new ApiException(RATE_LIMITED, HttpStatus.TOO_MANY_REQUESTS, "当前网络请求验证码次数过多");
         }
     }
 
@@ -210,7 +218,7 @@ public class AuthServiceImpl implements AuthService {
         try {
             passwordHasher.validate(password);
         } catch (IllegalArgumentException exception) {
-            throw new ApiException(1001, HttpStatus.BAD_REQUEST, exception.getMessage());
+            throw new ApiException(VALIDATION, HttpStatus.BAD_REQUEST, exception.getMessage());
         }
     }
 

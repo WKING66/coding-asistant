@@ -1,5 +1,6 @@
 package com.codingassistant.controller;
 
+import com.codingassistant.common.BusinessConstants;
 import com.codingassistant.common.ApiResponse;
 import com.codingassistant.service.UserAdminService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -73,7 +74,7 @@ public class UserAdminController {
     }
 
     public record StatusRequest(
-            @Schema(description = "目标状态", allowableValues = {"ACTIVE", "DISABLED"}, example = "DISABLED")
+            @Schema(description = "目标状态", allowableValues = {BusinessConstants.UserStatus.ACTIVE, BusinessConstants.UserStatus.DISABLED}, example = BusinessConstants.UserStatus.DISABLED)
             @NotBlank @Pattern(regexp = "ACTIVE|DISABLED", message = "用户状态不正确") String status) {
     }
 }

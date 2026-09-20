@@ -11,6 +11,9 @@ import org.springframework.beans.BeanUtils;
 
 import java.util.List;
 
+import static com.codingassistant.common.BusinessConstants.ProviderType.OLLAMA;
+import static com.codingassistant.common.BusinessConstants.ProviderType.OPENAI_COMPATIBLE;
+
 public interface ModelConfigService {
     /** 查询管理端可见的全部服务商及模型，密钥只返回是否已配置。 */
     List<ProviderView> listProviders();
@@ -28,8 +31,8 @@ public interface ModelConfigService {
     class ProviderInput {
         @Schema(description = "管理端显示名称", example = "OpenAI")
         @NotBlank @Size(max = 100) private String name;
-        @Schema(description = "服务商协议类型", allowableValues = {"OPENAI_COMPATIBLE", "OLLAMA"})
-        @NotBlank @Pattern(regexp = "OPENAI_COMPATIBLE|OLLAMA") private String providerType;
+        @Schema(description = "服务商协议类型", allowableValues = {OPENAI_COMPATIBLE, OLLAMA})
+        @NotBlank @Pattern(regexp = OPENAI_COMPATIBLE + "|" + OLLAMA) private String providerType;
         @Schema(description = "兼容 OpenAI 的 API 根地址，通常包含 /v1", example = "https://api.openai.com/v1")
         @NotBlank @Size(max = 500) private String baseUrl;
         @Schema(description = "API Key；Ollama 可留空，更新时留空表示保留原值", format = "password")

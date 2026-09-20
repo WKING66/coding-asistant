@@ -2,6 +2,7 @@ package com.codingassistant.config;
 
 import com.codingassistant.common.ApiException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -13,7 +14,10 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.Map;
 
+import static com.codingassistant.common.BusinessConstants.ErrorCode.RUNNER_UNAVAILABLE;
+
 /** 只向内网 Runner 发送已由业务层从数据库提取的代码。 */
+@Slf4j
 @Component
 public class CodeRunnerClient {
 
@@ -46,9 +50,11 @@ public class CodeRunnerClient {
             return objectMapper.readValue(response.body(), RunnerResult.class);
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
-            throw new ApiException(4502, HttpStatus.BAD_GATEWAY, "代码运行服务不可用");
+            log.warn("Code runner request was interrupted", exception);
+            throw new ApiException(RUNNER_UNAVAILABLE, HttpStatus.BAD_GATEWAY, "代码运行服务不可用");
         } catch (Exception exception) {
-            throw new ApiException(4502, HttpStatus.BAD_GATEWAY, "代码运行服务不可用");
+            log.error("Code runner request failed: uri={}", runUri, exception);
+            throw new ApiException(RUNNER_UNAVAILABLE, HttpStatus.BAD_GATEWAY, "代码运行服务不可用");
         }
     }
 
