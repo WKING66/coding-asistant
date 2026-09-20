@@ -349,7 +349,7 @@ onMounted(initialize)
             <article v-for="(message, index) in messages" :key="message.id ?? index" :data-message-id="message.id" :class="message.role === 'USER' ? 'flex justify-end' : ''">
               <div v-if="message.role === 'USER'" class="max-w-[85%] whitespace-pre-wrap rounded-3xl bg-black/5 px-4 py-3 text-sm leading-6 dark:bg-white/10">{{ message.content }}</div>
               <div v-else class="min-w-0 w-full">
-                <div v-if="message.content && message.status === 'GENERATING'" class="whitespace-pre-wrap text-sm leading-7">{{ message.content }}<span class="stream-cursor" aria-hidden="true" /></div>
+                <div v-if="message.content && message.status === 'GENERATING'" class="prose streaming-markdown max-w-none" v-html="render(message.content)" />
                 <div v-else-if="message.content" class="prose prose-sm max-w-none dark:prose-invert" v-html="render(message.content)" />
               <div v-for="execution in executionsFor(message.id)" :key="execution.codeBlockIndex" class="mt-3 overflow-hidden rounded-xl border border-[var(--app-border)] bg-[var(--app-surface)] text-xs">
                 <div class="flex items-center justify-between border-b border-[var(--app-border)] px-3 py-2">
@@ -440,6 +440,6 @@ onMounted(initialize)
 :deep(.prose .code-toolbar button) { margin-left: 0.35rem; border-radius: 0.35rem; padding: 0.2rem 0.5rem; color: #d4d4d8; transition: background-color 0.15s, color 0.15s; }
 :deep(.prose .code-toolbar button:hover) { background: #3f3f46; color: white; }
 :deep(.prose code:not(pre code)) { border: 1px solid color-mix(in srgb, var(--app-text) 10%, transparent); border-radius: 0.35rem; background: color-mix(in srgb, var(--app-text) 6%, transparent); padding: 0.12rem 0.35rem; color: color-mix(in srgb, var(--app-text) 86%, var(--app-accent)); font-size: 0.87em; }
-.stream-cursor { display: inline-block; width: 0.5rem; height: 1.05rem; margin-left: 0.15rem; vertical-align: -0.15rem; border-radius: 0.15rem; background: var(--app-accent); animation: blink 0.8s steps(2, start) infinite; }
+.streaming-markdown :deep(> :last-child)::after { display: inline-block; width: 0.5rem; height: 1.05rem; margin-left: 0.15rem; vertical-align: -0.15rem; border-radius: 0.15rem; background: var(--app-accent); animation: blink 0.8s steps(2, start) infinite; content: ''; }
 @keyframes blink { 50% { opacity: 0; } }
 </style>
