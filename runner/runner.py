@@ -111,6 +111,7 @@ def execute_container(name: str, language: str, code: str) -> dict:
                 process.wait(timeout=2)
             except subprocess.TimeoutExpired:
                 process.kill()
+                process.wait(timeout=1)
             break
         time.sleep(0.02)
     for reader in readers:

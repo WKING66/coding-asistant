@@ -1,7 +1,10 @@
 import unittest
 from unittest.mock import patch
 
-import runner
+if __package__:
+    from . import runner
+else:
+    import runner
 
 
 class RunnerSpecTest(unittest.TestCase):

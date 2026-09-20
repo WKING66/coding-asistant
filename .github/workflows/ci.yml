@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: Backend tests
+        working-directory: server
+        run: mvn test
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - name: Frontend install
+        working-directory: web
+        run: pnpm install --frozen-lockfile
+      - name: Frontend tests and build
+        working-directory: web
+        run: pnpm test && pnpm build
+
+      - name: Runner tests
+        run: python3 -m unittest -v runner/test_runner.py
+      - name: Compose validation
+        run: docker compose --env-file .env.example config --quiet
