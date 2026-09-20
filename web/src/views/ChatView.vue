@@ -200,8 +200,9 @@ async function send() {
   if (!content || !modelId || generating.value) return
   draft.value = ''
   messages.value.push({ role: 'USER', content, status: 'COMPLETED' })
-  const assistant: ChatMessage = { role: 'ASSISTANT', content: '', status: 'GENERATING' }
-  messages.value.push(assistant)
+  messages.value.push({ role: 'ASSISTANT', content: '', status: 'GENERATING' })
+  // 必须使用数组返回的响应式代理；继续修改 push 前的原始对象会导致内容结束时才一次性重绘。
+  const assistant = messages.value[messages.value.length - 1]
   autoFollow.value = true
   await scrollToBottom(true)
   await consumeReply(assistant, (onEvent, signal) => chatApi.stream({
@@ -407,14 +408,38 @@ onMounted(initialize)
 </template>
 
 <style scoped>
-:deep(.prose pre) { overflow-x: auto; border-radius: 0.75rem; padding: 1rem; background: #0d1117; color: #e6edf3; }
-:deep(.prose .code-block) { margin: 1rem 0; overflow: hidden; border-radius: 0.75rem; background: #0d1117; }
+:deep(.prose) { color: var(--app-text); font-size: 0.9375rem; line-height: 1.75; overflow-wrap: anywhere; }
+:deep(.prose > :first-child) { margin-top: 0; }
+:deep(.prose > :last-child) { margin-bottom: 0; }
+:deep(.prose h1), :deep(.prose h2), :deep(.prose h3), :deep(.prose h4) { margin: 1.65rem 0 0.7rem; color: var(--app-text); font-weight: 650; line-height: 1.35; letter-spacing: -0.015em; }
+:deep(.prose h1) { padding-bottom: 0.55rem; border-bottom: 1px solid var(--app-border); font-size: 1.45rem; }
+:deep(.prose h2) { font-size: 1.2rem; }
+:deep(.prose h3) { font-size: 1.05rem; }
+:deep(.prose h4) { font-size: 0.95rem; }
+:deep(.prose p) { margin: 0.8rem 0; }
+:deep(.prose strong) { color: var(--app-text); font-weight: 650; }
+:deep(.prose a) { color: var(--app-accent); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--app-accent) 35%, transparent); text-underline-offset: 0.2em; }
+:deep(.prose a:hover) { text-decoration-color: currentColor; }
+:deep(.prose ul), :deep(.prose ol) { margin: 0.8rem 0; padding-left: 1.55rem; }
+:deep(.prose ul) { list-style: disc; }
+:deep(.prose ol) { list-style: decimal; }
+:deep(.prose li) { margin: 0.3rem 0; padding-left: 0.15rem; }
+:deep(.prose li::marker) { color: var(--app-muted); }
+:deep(.prose blockquote) { margin: 1rem 0; border-left: 3px solid var(--app-accent); border-radius: 0 0.5rem 0.5rem 0; background: color-mix(in srgb, var(--app-accent) 6%, transparent); padding: 0.65rem 1rem; color: var(--app-muted); }
+:deep(.prose blockquote p) { margin: 0; }
+:deep(.prose hr) { margin: 1.6rem 0; border: 0; border-top: 1px solid var(--app-border); }
+:deep(.prose table) { display: block; width: 100%; margin: 1rem 0; overflow-x: auto; border-spacing: 0; border-collapse: collapse; font-size: 0.875rem; }
+:deep(.prose th), :deep(.prose td) { min-width: 8rem; border: 1px solid var(--app-border); padding: 0.55rem 0.75rem; text-align: left; }
+:deep(.prose th) { background: color-mix(in srgb, var(--app-text) 5%, transparent); font-weight: 650; }
+:deep(.prose tr:nth-child(even) td) { background: color-mix(in srgb, var(--app-text) 2.5%, transparent); }
+:deep(.prose pre) { overflow-x: auto; padding: 1rem; background: #0d1117; color: #e6edf3; font-size: 0.82rem; line-height: 1.65; tab-size: 2; }
+:deep(.prose .code-block) { margin: 1rem 0; overflow: hidden; border: 1px solid #27272a; border-radius: 0.8rem; background: #0d1117; box-shadow: 0 8px 24px rgb(0 0 0 / 8%); }
 :deep(.prose .code-block pre) { margin: 0; border-radius: 0; }
-:deep(.prose .code-toolbar) { display: flex; align-items: center; justify-content: space-between; padding: 0.45rem 0.75rem; color: #9ca3af; font-size: 0.75rem; }
-:deep(.prose .code-toolbar button) { margin-left: 0.75rem; color: #d1d5db; }
-:deep(.prose .code-toolbar button:hover) { color: white; }
-:deep(.prose code:not(pre code)) { border-radius: 0.3rem; background: color-mix(in srgb, currentColor 9%, transparent); padding: 0.15rem 0.35rem; }
-:deep(.prose p) { margin: 0.7rem 0; line-height: 1.75; }
+:deep(.prose .code-toolbar) { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #27272a; padding: 0.5rem 0.75rem; background: #18181b; color: #a1a1aa; font-size: 0.72rem; }
+:deep(.prose .code-toolbar > span) { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; text-transform: lowercase; }
+:deep(.prose .code-toolbar button) { margin-left: 0.35rem; border-radius: 0.35rem; padding: 0.2rem 0.5rem; color: #d4d4d8; transition: background-color 0.15s, color 0.15s; }
+:deep(.prose .code-toolbar button:hover) { background: #3f3f46; color: white; }
+:deep(.prose code:not(pre code)) { border: 1px solid color-mix(in srgb, var(--app-text) 10%, transparent); border-radius: 0.35rem; background: color-mix(in srgb, var(--app-text) 6%, transparent); padding: 0.12rem 0.35rem; color: color-mix(in srgb, var(--app-text) 86%, var(--app-accent)); font-size: 0.87em; }
 .stream-cursor { display: inline-block; width: 0.5rem; height: 1.05rem; margin-left: 0.15rem; vertical-align: -0.15rem; border-radius: 0.15rem; background: var(--app-accent); animation: blink 0.8s steps(2, start) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
 </style>
