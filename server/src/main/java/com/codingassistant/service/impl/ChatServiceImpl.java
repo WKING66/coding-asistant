@@ -5,10 +5,12 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.codingassistant.common.ApiException;
 import com.codingassistant.config.AiChatModelFactory;
 import com.codingassistant.entity.ChatMessage;
+import com.codingassistant.entity.CodeExecution;
 import com.codingassistant.entity.Conversation;
 import com.codingassistant.entity.ModelConfig;
 import com.codingassistant.entity.ModelProvider;
 import com.codingassistant.mapper.ChatMessageMapper;
+import com.codingassistant.mapper.CodeExecutionMapper;
 import com.codingassistant.mapper.ConversationMapper;
 import com.codingassistant.mapper.ModelConfigMapper;
 import com.codingassistant.mapper.ModelProviderMapper;
@@ -39,16 +41,19 @@ public class ChatServiceImpl implements ChatService {
     private static final int CONTEXT_MESSAGE_LIMIT = 20;
     private final ConversationMapper conversationMapper;
     private final ChatMessageMapper messageMapper;
+    private final CodeExecutionMapper executionMapper;
     private final ModelConfigMapper modelMapper;
     private final ModelProviderMapper providerMapper;
     private final AiChatModelFactory chatModelFactory;
     private final TransactionTemplate transactionTemplate;
 
     public ChatServiceImpl(ConversationMapper conversationMapper, ChatMessageMapper messageMapper,
+                           CodeExecutionMapper executionMapper,
                            ModelConfigMapper modelMapper, ModelProviderMapper providerMapper,
                            AiChatModelFactory chatModelFactory, PlatformTransactionManager transactionManager) {
         this.conversationMapper = conversationMapper;
         this.messageMapper = messageMapper;
+        this.executionMapper = executionMapper;
         this.modelMapper = modelMapper;
         this.providerMapper = providerMapper;
         this.chatModelFactory = chatModelFactory;
@@ -150,7 +155,14 @@ public class ChatServiceImpl implements ChatService {
     @Transactional(rollbackFor = Exception.class)
     public void deleteConversation(long conversationId) {
         Conversation conversation = requireOwnedConversation(conversationId, StpUtil.getLoginIdAsLong());
-        // 数据库外键未配置级联删除，因此先删消息再删会话。
+        List<Long> messageIds = messageMapper.selectList(new LambdaQueryWrapper<ChatMessage>()
+                        .eq(ChatMessage::getConversationId, conversation.getId()))
+                .stream().map(ChatMessage::getId).toList();
+        // 数据库外键未配置级联删除，必须按运行记录、消息、会话的顺序删除。
+        if (!messageIds.isEmpty()) {
+            executionMapper.delete(new LambdaQueryWrapper<CodeExecution>()
+                    .in(CodeExecution::getMessageId, messageIds));
+        }
         messageMapper.delete(new LambdaQueryWrapper<ChatMessage>()
                 .eq(ChatMessage::getConversationId, conversation.getId()));
         conversationMapper.deleteById(conversation.getId());

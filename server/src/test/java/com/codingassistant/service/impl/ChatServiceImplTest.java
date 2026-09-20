@@ -9,6 +9,7 @@ import com.codingassistant.entity.Conversation;
 import com.codingassistant.entity.ModelConfig;
 import com.codingassistant.entity.ModelProvider;
 import com.codingassistant.mapper.ChatMessageMapper;
+import com.codingassistant.mapper.CodeExecutionMapper;
 import com.codingassistant.mapper.ConversationMapper;
 import com.codingassistant.mapper.ModelConfigMapper;
 import com.codingassistant.mapper.ModelProviderMapper;
@@ -39,6 +40,7 @@ class ChatServiceImplTest {
         TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), "test"), ChatMessage.class);
         ConversationMapper conversationMapper = mock(ConversationMapper.class);
         ChatMessageMapper messageMapper = mock(ChatMessageMapper.class);
+        CodeExecutionMapper executionMapper = mock(CodeExecutionMapper.class);
         ModelConfigMapper modelMapper = mock(ModelConfigMapper.class);
         ModelProviderMapper providerMapper = mock(ModelProviderMapper.class);
         AiChatModelFactory modelFactory = mock(AiChatModelFactory.class);
@@ -70,7 +72,7 @@ class ChatServiceImplTest {
                 .thenReturn(List.of(user));
         when(chatModel.stream(any(Prompt.class))).thenReturn(Flux.empty());
 
-        ChatServiceImpl service = new ChatServiceImpl(conversationMapper, messageMapper, modelMapper,
+        ChatServiceImpl service = new ChatServiceImpl(conversationMapper, messageMapper, executionMapper, modelMapper,
                 providerMapper, modelFactory, transactionManager);
         try (MockedStatic<StpUtil> stp = mockStatic(StpUtil.class)) {
             stp.when(StpUtil::getLoginIdAsLong).thenReturn(7L);

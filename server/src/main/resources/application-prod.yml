@@ -32,3 +32,7 @@ springdoc:
 
 app:
     encryption-key: ${CONFIG_ENCRYPTION_KEY}
+    runner:
+        base-url: ${RUNNER_BASE_URL}
+        token: ${RUNNER_TOKEN}
+        request-timeout-seconds: ${RUNNER_REQUEST_TIMEOUT_SECONDS:15}

@@ -17,3 +17,7 @@ server:
 
 app:
     encryption-key: ${CONFIG_ENCRYPTION_KEY:MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=}
+    runner:
+        base-url: ${RUNNER_BASE_URL:http://localhost:9130}
+        token: ${RUNNER_TOKEN:local-runner-token}
+        request-timeout-seconds: ${RUNNER_REQUEST_TIMEOUT_SECONDS:15}

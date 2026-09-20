@@ -204,7 +204,47 @@ data: {"messageId":32}
 
 重新生成最后一条助手回复，无请求体。服务端使用会话当前模型和原上下文，并覆盖原助手消息，不会重复写入用户问题。SSE 事件格式与 `/stream` 一致。
 
-## 7. 管理员用户接口
+## 7. 代码运行
+
+### `POST /api/code-executions`
+
+在受限容器中运行 AI 原始回复里的 Java、Python 或 JavaScript 代码块。请求只允许携带消息 ID 和代码块序号：
+
+```json
+{
+  "messageId": 32,
+  "codeBlockIndex": 0
+}
+```
+
+接口不接收源码、命令、镜像或语言参数。服务端会重新从 MySQL 中的已完成助手消息提取对应代码，并校验会话归属。
+
+```json
+{
+  "id": 8,
+  "messageId": 32,
+  "codeBlockIndex": 0,
+  "language": "python",
+  "status": "SUCCEEDED",
+  "stdout": "hello\n",
+  "stderr": "",
+  "exitCode": 0,
+  "durationMs": 185,
+  "timedOut": false
+}
+```
+
+Runner 使用一次性容器，禁用网络，并限制 CPU、内存、PID、运行时间和输出量。
+
+### `GET /api/code-executions?conversationId={id}`
+
+查询当前用户指定会话的全部运行记录。
+
+### `GET /api/code-executions/{id}`
+
+查询当前用户自己的单条运行记录。
+
+## 8. 管理员用户接口
 
 ### `GET /api/admin/users`
 
@@ -237,7 +277,7 @@ data: {"messageId":32}
 
 允许值：`ACTIVE`、`DISABLED`。
 
-## 8. 管理员模型接口
+## 9. 管理员模型接口
 
 ### `GET /api/admin/model-providers`
 
@@ -297,7 +337,7 @@ data: {"messageId":32}
 
 测试会产生一次真实模型调用及相应费用，不创建会话或消息。
 
-## 9. 常见业务错误码
+## 10. 常见业务错误码
 
 | 业务码 | HTTP 状态 | 说明 |
 | --- | --- | --- |
@@ -317,9 +357,12 @@ data: {"messageId":32}
 | `2004` | 502 | 模型连接测试失败 |
 | `2404` | 404 | 模型或服务商不存在/未启用 |
 | `3404` | 404 | 会话不存在或不属于当前用户 |
+| `4001` | 400 | 代码块为空或语言不受支持 |
+| `4404` | 404 | 可运行消息、代码块或运行记录不存在 |
+| `4502` | 502 | 内网代码运行服务不可用 |
 | `1500` | 500 | 未预期的服务端错误 |
 
-## 10. Swagger 调试步骤
+## 11. Swagger 调试步骤
 
 1. 调用 `POST /api/auth/login`。
 2. 复制响应中的 `data.token`。

@@ -12,6 +12,7 @@ import javascript from 'highlight.js/lib/languages/javascript'
 import 'highlight.js/styles/github-dark.css'
 import { ApiError } from '@/api/http'
 import { chatApi, type ChatMessage, type ConversationSummary } from '@/api/chat'
+import { executionsApi, type CodeExecutionResult } from '@/api/executions'
 import { modelsApi, type AvailableModel } from '@/api/models'
 import { useAuthStore } from '@/stores/auth'
 
@@ -51,6 +52,7 @@ const models = ref<AvailableModel[]>([])
 const selectedModelId = ref<number>()
 const currentConversationId = ref<number>()
 const generating = ref(false)
+const executionResults = ref<Record<string, CodeExecutionResult>>({})
 const messageArea = ref<HTMLElement>()
 let abortController: AbortController | undefined
 
@@ -61,7 +63,29 @@ async function handleMessageClick(event: MouseEvent) {
   const button = (event.target as Element).closest<HTMLButtonElement>('[data-code-action]')
   if (!button) return
   if (button.dataset.codeAction === 'run') {
-    ElMessage.info('运行入口已预留，沙箱将在下一阶段接入')
+    const block = button.closest<HTMLElement>('.code-block')
+    const article = button.closest<HTMLElement>('[data-message-id]')
+    const messageId = Number(article?.dataset.messageId)
+    const codeBlockIndex = Number(block?.dataset.codeIndex)
+    if (!messageId || !Number.isInteger(codeBlockIndex)) return
+    if (messages.value.find((message) => message.id === messageId)?.status !== 'COMPLETED') {
+      ElMessage.warning('请等待当前回复生成完成')
+      return
+    }
+    const key = `${messageId}:${codeBlockIndex}`
+    if (executionResults.value[key]?.status === 'RUNNING') return
+    executionResults.value[key] = { messageId, codeBlockIndex, status: 'RUNNING', timedOut: false }
+    try {
+      executionResults.value[key] = await executionsApi.execute(messageId, codeBlockIndex)
+    } catch (error) {
+      executionResults.value[key] = {
+        messageId,
+        codeBlockIndex,
+        status: 'FAILED',
+        timedOut: false,
+        stderr: error instanceof Error ? error.message : '运行失败',
+      }
+    }
     return
   }
   const code = button.closest('.code-block')?.querySelector('code')?.textContent
@@ -80,14 +104,28 @@ async function loadConversations() {
 
 async function loadConversation(id?: number) {
   currentConversationId.value = id
+  executionResults.value = {}
   if (!id) {
     messages.value = []
     return
   }
-  const conversation = await chatApi.conversation(id)
+  const [conversation, executions] = await Promise.all([
+    chatApi.conversation(id),
+    executionsApi.conversation(id),
+  ])
   messages.value = conversation.messages
+  // 同一代码块可多次运行，会话页刷新后展示最新一次结果。
+  executionResults.value = Object.fromEntries(executions.map((execution) => [
+    `${execution.messageId}:${execution.codeBlockIndex}`,
+    execution,
+  ]))
   selectedModelId.value = conversation.modelId
   await scrollToBottom()
+}
+
+function executionsFor(messageId?: number) {
+  if (!messageId) return []
+  return Object.values(executionResults.value).filter((result) => result.messageId === messageId)
 }
 
 async function initialize() {
@@ -257,7 +295,18 @@ onMounted(initialize)
             <div v-if="message.role === 'USER'" class="max-w-[85%] whitespace-pre-wrap rounded-3xl bg-black/5 px-4 py-3 text-sm dark:bg-white/10">{{ message.content }}</div>
             <div v-else class="min-w-0 w-full">
               <div v-if="message.content" class="prose prose-sm max-w-none dark:prose-invert" v-html="render(message.content)" />
-              <span v-else-if="message.status === 'GENERATING'" class="text-sm text-[var(--app-muted)]">正在思考…</span>
+              <div v-for="execution in executionsFor(message.id)" :key="execution.codeBlockIndex" class="mt-3 overflow-hidden rounded-xl border border-[var(--app-border)] bg-[var(--app-surface)] text-xs">
+                <div class="flex items-center justify-between border-b border-[var(--app-border)] px-3 py-2">
+                  <span>代码块 {{ execution.codeBlockIndex + 1 }} · {{ execution.language || '准备运行' }}</span>
+                  <span :class="execution.status === 'SUCCEEDED' ? 'text-green-600' : execution.status === 'RUNNING' ? 'text-[var(--app-muted)]' : 'text-red-500'">
+                    {{ execution.status === 'RUNNING' ? '运行中…' : execution.status }}<template v-if="execution.durationMs != null"> · {{ execution.durationMs }}ms</template>
+                  </span>
+                </div>
+                <pre v-if="execution.stdout" class="max-h-72 overflow-auto whitespace-pre-wrap p-3 text-green-700 dark:text-green-300">{{ execution.stdout }}</pre>
+                <pre v-if="execution.stderr" class="max-h-72 overflow-auto whitespace-pre-wrap border-t border-[var(--app-border)] p-3 text-red-600 dark:text-red-300">{{ execution.stderr }}</pre>
+                <div v-if="execution.status === 'SUCCEEDED' && !execution.stdout && !execution.stderr" class="p-3 text-[var(--app-muted)]">运行完成，无输出</div>
+              </div>
+              <span v-if="!message.content && message.status === 'GENERATING'" class="text-sm text-[var(--app-muted)]">正在思考…</span>
               <p v-if="message.status === 'FAILED'" class="mt-2 text-sm text-red-500">{{ message.errorMessage || '生成失败' }}</p>
               <p v-if="message.status === 'CANCELLED'" class="mt-2 text-xs text-[var(--app-muted)]">已停止生成</p>
               <el-button v-if="index === messages.length - 1 && message.status !== 'GENERATING'" class="mt-2" text size="small" :icon="RefreshRight" :disabled="generating" @click="regenerate">重新生成</el-button>

@@ -189,6 +189,10 @@ Runner 最低限制：
 
 生产环境不得把 Docker Socket 暴露给公网服务容器。
 
+当前实现中，Java 业务服务仅连接内网 Runner HTTP 接口；只有 Runner 容器挂载 Docker Socket。Runner 不映射宿主机端口，且要求独立 Token。它使用硬编码运行规格，源码通过标准输入传入，不拼接到 Docker 命令参数。
+
+默认限制：单次 8 秒、0.5 CPU、256 MB 内存、64 PID、总输出 1 MB，最多同时运行 2 个容器。可通过 Runner 环境变量调整超时、输出和并发上限，不允许通过用户请求调整。
+
 ## 10. 配置与密钥
 
 - 仓库只提交 `.env.example`。
