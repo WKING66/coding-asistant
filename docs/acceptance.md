@@ -21,6 +21,9 @@
 | Compose | `docker compose --env-file .env.example config --quiet` | 配置校验通过 |
 | 依赖 | `pnpm audit --prod --audit-level high --registry=https://registry.npmjs.org` | 未发现已知漏洞 |
 
+> 本节保留第一版验收时的原始记录。Runner 其后已由 Python 重构为 Java（`mvn -f runner/pom.xml test`），
+> 当前命令与配置说明见[开发文档](development.md)第 9、14 节。
+
 ### Windows 本地交互回归
 
 - 登录、注册、普通用户修改密码入口和用户中心抽屉均通过浏览器实测，退出入口可见且调用统一认证 Store。

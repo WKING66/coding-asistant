@@ -12,7 +12,9 @@ server/src/main/resources/application-local.yml
 
 # Java
 server/target/
+runner/target/
 .m2/
+.local-run/
 *.class
 
 # Node

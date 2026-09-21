@@ -38,13 +38,19 @@ services:
     restart: unless-stopped
     environment:
       RUNNER_TOKEN: ${RUNNER_TOKEN}
-      RUNNER_EXECUTION_TIMEOUT_SECONDS: ${RUNNER_EXECUTION_TIMEOUT_SECONDS:-8}
-      RUNNER_MAX_OUTPUT_BYTES: ${RUNNER_MAX_OUTPUT_BYTES:-1000000}
-      RUNNER_MAX_CONCURRENT: ${RUNNER_MAX_CONCURRENT:-2}
-    expose:
-      - "9130"
+      # 执行限制、镜像策略和语言表由服务端配置中心下发（管理端「代码运行」页面维护），
+      # 运行器按刷新周期自动拉取生效，不需要重启；runner.properties 只作为兜底。
+      RUNNER_CONFIG: /app/runner.properties
+      RUNNER_SERVER_BASE_URL: http://server:8080
+      # 收到的配置落盘到持久卷：重启后先加载它，不必等 server 就绪。
+      RUNNER_CONFIG_CACHE: /app/state/runner-config.json
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
+      - ./runner/runner.properties:/app/runner.properties:ro
+      # 运行器把收到的配置写在这里：重启后先加载它，不会退回本地文件里的旧限制。
+      - runner-state:/app/state
+    expose:
+      - "9130"
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:9130/health"]
       interval: 10s
@@ -99,3 +105,4 @@ services:
 volumes:
   mysql-data:
   redis-data:
+  runner-state:

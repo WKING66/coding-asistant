@@ -39,6 +39,7 @@
 .
 ├── server/                 Spring Boot 后端
 ├── web/                    Vue 前端
+├── runner/                 Java 代码运行器（独立服务，不依赖 Spring）
 ├── deploy/
 │   └── mysql/              初始化及升级 SQL
 ├── docs/
@@ -192,9 +193,15 @@ Runner 最低限制：
 
 生产环境不得把 Docker Socket 暴露给公网服务容器。
 
-当前实现中，Java 业务服务仅连接内网 Runner HTTP 接口；只有 Runner 容器挂载 Docker Socket。Runner 不映射宿主机端口，且要求独立 Token。它使用硬编码运行规格，源码通过标准输入传入，不拼接到 Docker 命令参数。
+当前实现中，Java 业务服务仅连接内网 Runner HTTP 接口；只有 Runner 容器挂载 Docker Socket。Runner 不映射宿主机端口，且要求独立 Token。
 
-默认限制：单次 8 秒、0.5 CPU、256 MB 内存、64 PID、总输出 1 MB，最多同时运行 2 个容器。可通过 Runner 环境变量调整超时、输出和并发上限，不允许通过用户请求调整。
+Runner 本身也是 Java 进程，但不使用 Spring：它通过 docker-java 直接调用 Docker API，不再依赖 docker CLI 和子进程，因此不拼命令行、不解析 CLI 输出、不自己管读取线程。隔离规格（断网、只读根文件系统、丢弃 capabilities、禁止提权、非 root 用户）硬编码在 `ContainerSpec`，刻意不进入配置——它们被改错就等于沙箱失效，而调整它们没有业务理由。
+
+源码通过容器的 `RUNNER_SOURCE` 环境变量传入，不进入命令行参数。需要落盘的语言（Java 的文件名必须匹配 public 类名）先写进 tmpfs 工作目录 `/w`；该 tmpfs 必须显式声明 `mode=1777`，否则守护进程按 755 创建，非 root 用户无法写入。
+
+默认限制：单次 12 秒、0.5 CPU、256 MB 内存、64 PID、总输出 1 MB，最多同时运行 2 个容器。12 秒包含 Java 编译及 JVM 启动时间。
+
+执行限制、镜像策略和语言表由服务端配置中心下发（见第 10 节），管理端「代码运行」页面随时可查可改，运行器按刷新周期自动拉取生效，不需要重启。`runner/runner.properties` 只在两种情况下生效：没有配置 `server.baseUrl`（独立运行），或者配置中心暂时不可达。启动时只检查镜像是否存在并告警，不会因为拉不到镜像而拒绝启动，缺失镜像可先 `docker pull` 或把镜像策略设为 `pull`。每次执行创建的容器都带 `coding-assistant.runner=1` 标签，异常残留可用 `docker container prune --filter label=coding-assistant.runner=1` 清理。
 
 ## 10. 配置与密钥
 
@@ -205,22 +212,89 @@ Runner 最低限制：
 - `application-prod.yml` 不提供数据库或 Redis 凭据默认值，生产启动时必须通过环境变量注入。
 - 邮箱注册依赖 SMTP；第一版通过 `MAIL_HOST`、`MAIL_USERNAME`、`MAIL_PASSWORD` 等生产环境变量注入。后台动态配置进入第二阶段。
 - 模型 API Key 使用 AES-GCM 加密，主密钥不进入数据库；SMTP 密码不写入数据库。
+- 代码运行配置存在 `system_config` 表的 `runner.execution` 键（单个 JSON），由管理端「代码运行」页面维护，运行器定时拉取。它不属于密钥，因此不加密；断网、只读文件系统等隔离项不在其中，固定在运行器代码里。
 
-### Windows 复用虚拟机 Runner
+### 代码运行配置中心如何工作（推拉模型）
 
-Windows 不启动 Docker。虚拟机 Runner 保持只在 Compose 内网暴露，通过 SSH 隧道转发到本机：
+- 管理端页面 `/admin/runner-config` 读写 `system_config` 的 `runner.execution` 键，保存前做字段级校验（`4002` 返回具体原因）。
+- **推送**：服务端启动完成后、以及每次保存配置后，主动 `POST {runner}/config`（请求头 `X-Runner-Token`）把配置送过去，立即生效；推送是尽力而为的，失败只记告警，不影响保存结果。
+- **落盘**：运行器每次应用成功都把配置写进缓存文件（`cache.path`，容器里是 `/app/state/runner-config.json`，挂在持久卷上）。重启后先加载它，不必等 server 就绪，也不会退回本地文件里的旧限制。
+- **拉取**：运行器收到运行请求时检查是否超过刷新周期（`config.refreshSeconds`，默认 300 秒 / 5 分钟），超过才 `GET {server}/api/internal/runner-config`。推送才是主要生效途径，拉取只是推送丢失时的兜底，所以间隔放得比较宽。
+- **失败节奏**：拉取失败先按 `config.retrySeconds`（默认 10 秒）重试，最多 `config.maxRetries`（默认 3）次；重试用尽后进入静默期，每 `config.silentSeconds`（默认 60 秒）只尝试一次、不再重复告警，直到恢复（恢复时记一条 INFO）。全程继续沿用上一次收到的配置，从未成功过才用本地文件。
+- **新旧判断**：配置里带服务端单调生成的 `revision`。推送和拉取都走同一套校验与修订号判断，比本地旧的版本一律忽略，避免乱序到达的旧配置把新配置改回去。
+- 收到的内容是"不可信输入"：所有数值做范围校验、语言表逐条校验，任何一项非法就整包丢弃并继续用当前配置。
+- 排查"改了没生效"时看运行器健康检查：`GET http://<runner>:9130/health` 返回 `configFrom`（`server` / `cache` / `local`）、`configRevision`、`configCacheEnabled`、`executionTimeoutSeconds`、`maxConcurrent`、`languages`。
+- 运行器对外只有三个接口：`GET /health`、`POST /config`（接收推送）、`POST /run`（执行代码），后两个都要求 `X-Runner-Token`。
+
+### Windows 本地调试代码运行
+
+Windows 不启动 Docker，本地 Runner 直接借用虚拟机的 Docker 守护进程。以下流程同时验证了配置中心闭环。
+
+1. 打开指向虚拟机 Docker 的 SSH 隧道（保持窗口不要关闭）：
 
 ```powershell
-ssh -N -L 9130:<Runner容器IP>:9130 dshops@192.168.101.128
+ssh -N -L 127.0.0.1:2375:/var/run/docker.sock dshops@192.168.101.128
 ```
 
-Runner 容器 IP 可在虚拟机执行 `docker inspect` 获取。将虚拟机 Runner Token 保存到被 Git 忽略的 `.secrets/runner-token` 后，启动本地后端：
+2. 另开一个窗口，本地启动代码运行器（走虚拟机 Docker，并指向本地后端）：
+
+```powershell
+$env:DOCKER_HOST='tcp://127.0.0.1:2375'
+$env:RUNNER_PORT='9130'
+$env:RUNNER_TOKEN=(Get-Content -Raw '.secrets/runner-token').Trim()
+$env:RUNNER_SERVER_BASE_URL='http://localhost:9123'
+cd runner
+mvn -q package -DskipTests
+java -jar target/runner.jar
+```
+
+3. 第三个窗口启动后端（需要 JDK 21，`JAVA_HOME` 指向 21 而不是默认的 17）：
 
 ```powershell
 $env:RUNNER_TOKEN=(Get-Content -Raw '.secrets/runner-token').Trim()
+$env:RUNNER_BASE_URL='http://localhost:9130'
 cd server
 mvn spring-boot:run
 ```
+
+4. 第四个窗口启动前端：
+
+```powershell
+cd web
+pnpm dev
+```
+
+5. 浏览器用管理员账号登录 → 右上角头像 → 管理后台 → 顶部「代码运行」标签页。页面会显示当前配置与来源（内置默认值／已保存的配置）。
+
+6. 验证闭环：把「单次超时（秒）」改成 `3` 并保存，然后在聊天里运行一段会睡 5 秒的 Python 代码：
+
+```python
+import time
+time.sleep(5)
+print("done")
+```
+
+预期结果：运行结果为 `TIMED_OUT`（而不是等满 12 秒）。**保存后立即生效**：服务端保存成功就会把配置推给运行器；
+即使这次推送丢了（比如运行器刚好在重启），也会在重试与静默节奏之后按拉取周期补上（默认最长 5 分钟）。
+再把超时改回 `12` 并保存，重新运行应当成功输出 `done`。
+
+7. 独立验证运行器侧是否已拿到配置：
+
+```powershell
+curl.exe -s http://127.0.0.1:9130/health
+```
+
+`configFrom` 应为 `server`，`configRevision` 与上次保存对应，`executionTimeoutSeconds` 与页面一致。
+若显示 `local`，说明运行器连不上后端或 `RUNNER_SERVER_BASE_URL` 没生效，此时它仍会用本地文件里的配置继续服务。
+
+8. 验证落盘缓存：停掉运行器再重新启动（后端保持运行），`/health` 的 `configFrom` 在重新拉到配置前应为 `cache`，
+且 `configRevision` 与上一次相同 —— 说明重启没有退回 `runner.properties` 里的旧限制。
+
+9. 验证失败兜底：停掉后端后再运行一次代码，仍能正常执行（用的是停止前最后一次收到的配置）。
+   拉取失败会先重试 `config.maxRetries` 次（间隔 `config.retrySeconds`，默认 10 秒），之后进入静默期（每 `config.silentSeconds` 默认 60 秒尝试一次、不再重复告警），恢复时日志会有一条"已恢复与配置中心的连接"。
+   想快速观察这个节奏，可以临时把这三个值调小后重启运行器。
+
+> 提示：单元测试里 `runner/src/test/java/.../ConfigSourceTest.java` 用本地 HTTP 服务覆盖了拉取、刷新、非法内容拒绝和不可达回退，改这块逻辑时先跑 `mvn -f runner/pom.xml test`。
 
 如本地后端使用非默认端口，启动前端时通过 `VITE_API_PROXY_TARGET` 指定，例如 `$env:VITE_API_PROXY_TARGET='http://localhost:9124'`。Token、虚拟机密码和本地私有配置均不得提交。
 
@@ -253,6 +327,7 @@ mvn spring-boot:run
 ## 14. 质量门槛
 
 - 后端：`mvn test`。
+- 代码运行器：`mvn -f runner/pom.xml test`。
 - 前端：`pnpm typecheck`、`pnpm test`、`pnpm build`。
 - 安全边界和非平凡解析逻辑必须有自动化测试。
 - 合并前检查 `git diff`，不得混入密钥和无关文件。
