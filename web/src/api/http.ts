@@ -1,5 +1,6 @@
+import { AUTH_EXPIRED_STORAGE_KEY, TOKEN_STORAGE_KEY } from '@/constants/auth'
+
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? '/api'
-const TOKEN_KEY = 'coding-assistant-token'
 
 interface ApiEnvelope<T> {
   code: number
@@ -18,12 +19,18 @@ export class ApiError extends Error {
 }
 
 export function getToken(): string | null {
-  return localStorage.getItem(TOKEN_KEY)
+  return localStorage.getItem(TOKEN_STORAGE_KEY)
 }
 
 export function setToken(token: string | null): void {
-  if (token) localStorage.setItem(TOKEN_KEY, token)
-  else localStorage.removeItem(TOKEN_KEY)
+  if (token) localStorage.setItem(TOKEN_STORAGE_KEY, token)
+  else localStorage.removeItem(TOKEN_STORAGE_KEY)
+}
+
+export function consumeAuthExpired(): boolean {
+  const expired = sessionStorage.getItem(AUTH_EXPIRED_STORAGE_KEY) === '1'
+  if (expired) sessionStorage.removeItem(AUTH_EXPIRED_STORAGE_KEY)
+  return expired
 }
 
 export function authHeaders(headers: HeadersInit = {}): Headers {
@@ -45,7 +52,10 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
 
   if (!response.ok || !payload || payload.code !== 0) {
     // 401 表示本地 Token 已不可用，立即清理可避免路由守卫反复请求失效会话。
-    if (response.status === 401) setToken(null)
+    if (response.status === 401) {
+      if (getToken()) sessionStorage.setItem(AUTH_EXPIRED_STORAGE_KEY, '1')
+      setToken(null)
+    }
     throw new ApiError(
       response.status,
       payload?.code ?? 'INVALID_RESPONSE',

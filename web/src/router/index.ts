@@ -1,5 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { consumeAuthExpired } from '@/api/http'
+import { AUTH_EXPIRED_REASON } from '@/constants/auth'
 
 declare module 'vue-router' {
   interface RouteMeta {
@@ -43,18 +45,25 @@ const router = createRouter({
       component: () => import('@/views/AdminProvidersView.vue'),
       meta: { requiresAuth: true, requiresAdmin: true, title: '模型配置' },
     },
+    {
+      path: '/admin/runner-config',
+      component: () => import('@/views/AdminRunnerConfigView.vue'),
+      meta: { requiresAuth: true, requiresAdmin: true, title: '代码运行配置' },
+    },
   ],
 })
 
 router.beforeEach(async (to) => {
   const auth = useAuthStore()
   if (to.meta.requiresAuth && !auth.isLoggedIn) {
-    return { path: '/login', query: { redirect: to.fullPath } }
+    return { path: '/login', query: { redirect: to.fullPath, ...(consumeAuthExpired() && { reason: AUTH_EXPIRED_REASON }) } }
   }
 
   if (to.meta.requiresAuth) {
     await auth.loadUser()
-    if (!auth.isLoggedIn) return { path: '/login', query: { redirect: to.fullPath } }
+    if (!auth.isLoggedIn) {
+      return { path: '/login', query: { redirect: to.fullPath, ...(consumeAuthExpired() && { reason: AUTH_EXPIRED_REASON }) } }
+    }
     // 初始管理员在完成改密前不能进入其他业务页面。
     if (auth.user?.mustChangePassword && to.path !== '/change-password') return '/change-password'
   }

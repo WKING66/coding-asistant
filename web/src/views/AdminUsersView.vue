@@ -63,6 +63,8 @@ async function toggleStatus(user: ManagedUser) {
   try {
     await ElMessageBox.confirm(`确定${action}用户 ${user.email}？`, `${action}用户`, {
       type: nextStatus === 'DISABLED' ? 'warning' : 'info',
+      confirmButtonText: `确认${action}`,
+      cancelButtonText: '取消',
     })
     await usersApi.updateStatus(user.id, nextStatus)
     ElMessage.success(`用户已${action}`)
@@ -92,6 +94,7 @@ onMounted(loadUsers)
       <nav class="mb-6 flex gap-2 text-sm">
         <router-link class="rounded-lg bg-black/5 px-3 py-2 font-medium dark:bg-white/10" to="/admin/users">用户管理</router-link>
         <router-link class="rounded-lg px-3 py-2 hover:bg-black/5 dark:hover:bg-white/5" to="/admin/providers">模型配置</router-link>
+        <router-link class="rounded-lg px-3 py-2 hover:bg-black/5 dark:hover:bg-white/5" to="/admin/runner-config">代码运行</router-link>
       </nav>
 
       <div class="mb-5 flex max-w-md gap-2">

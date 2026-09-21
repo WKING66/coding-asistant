@@ -83,6 +83,7 @@ onMounted(load)
       <nav class="mb-6 flex gap-2 text-sm">
         <router-link class="rounded-lg px-3 py-2 hover:bg-black/5 dark:hover:bg-white/5" to="/admin/users">用户管理</router-link>
         <router-link class="rounded-lg bg-black/5 px-3 py-2 font-medium dark:bg-white/10" to="/admin/providers">模型配置</router-link>
+        <router-link class="rounded-lg px-3 py-2 hover:bg-black/5 dark:hover:bg-white/5" to="/admin/runner-config">代码运行</router-link>
       </nav>
       <div v-if="!providers.length" class="rounded-2xl border border-dashed border-[var(--app-border)] py-16 text-center text-[var(--app-muted)]">尚未配置模型服务商</div>
       <section v-for="provider in providers" :key="provider.id" class="mb-5 rounded-2xl border border-[var(--app-border)] bg-[var(--app-surface)] p-5">

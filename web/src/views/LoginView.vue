@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Lock, Message } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import AuthShell from '@/components/AuthShell.vue'
 import { useAuthStore } from '@/stores/auth'
+import { AUTH_EXPIRED_REASON } from '@/constants/auth'
 
 const form = reactive({ email: '', password: '' })
 const submitting = ref(false)
@@ -12,6 +13,14 @@ const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
 const canSubmit = computed(() => form.email.trim() && form.password)
+
+onMounted(() => {
+  if (route.query.reason !== AUTH_EXPIRED_REASON) return
+  ElMessage.warning('登录已过期，请重新登录')
+  const query = { ...route.query }
+  delete query.reason
+  void router.replace({ query })
+})
 
 async function submit() {
   if (!canSubmit.value || submitting.value) return
