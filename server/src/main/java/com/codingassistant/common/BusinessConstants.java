@@ -19,6 +19,8 @@ public final class BusinessConstants {
         public static final int UNAUTHORIZED = 1401;
         public static final int FORBIDDEN = 1403;
         public static final int USER_NOT_FOUND = 1404;
+        /** 请求的接口路径不存在（通常是调用方写错了路径）。 */
+        public static final int NOT_FOUND = 1405;
         public static final int INTERNAL_ERROR = 1500;
         public static final int PROVIDER_EXISTS = 2001;
         public static final int MODEL_EXISTS = 2002;
@@ -27,6 +29,7 @@ public final class BusinessConstants {
         public static final int MODEL_NOT_FOUND = 2404;
         public static final int CONVERSATION_NOT_FOUND = 3404;
         public static final int CODE_INVALID = 4001;
+        public static final int RUNNER_CONFIG_INVALID = 4002;
         public static final int EXECUTION_NOT_FOUND = 4404;
         public static final int RUNNER_UNAVAILABLE = 4502;
 

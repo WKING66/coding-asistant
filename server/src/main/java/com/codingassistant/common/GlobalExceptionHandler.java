@@ -10,12 +10,15 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.support.DefaultMessageSourceResolvable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import static com.codingassistant.common.BusinessConstants.ErrorCode.FORBIDDEN;
 import static com.codingassistant.common.BusinessConstants.ErrorCode.INTERNAL_ERROR;
+import static com.codingassistant.common.BusinessConstants.ErrorCode.NOT_FOUND;
 import static com.codingassistant.common.BusinessConstants.ErrorCode.UNAUTHORIZED;
 import static com.codingassistant.common.BusinessConstants.ErrorCode.VALIDATION;
 
@@ -65,6 +68,29 @@ public class GlobalExceptionHandler {
         logBusinessFailure(request, FORBIDDEN, HttpStatus.FORBIDDEN, "无权访问");
         return ResponseEntity.status(HttpStatus.FORBIDDEN)
                 .body(ApiResponse.error(FORBIDDEN, "无权访问"));
+    }
+
+    /**
+     * 请求体无法解析：JSON 语法错误、字段类型不匹配，或给基本类型字段传了 null。
+     *
+     * 这类问题原本落到兜底分支返回 500「服务暂时不可用」，会让调用方误判为服务端故障，
+     * 也会在日志里打出整段堆栈。这里按参数错误返回 400。
+     */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ApiResponse<Void>> handleUnreadableBody(HttpMessageNotReadableException exception,
+                                                                  HttpServletRequest request) {
+        String message = exception.getMostSpecificCause().getMessage();
+        logBusinessFailure(request, VALIDATION, HttpStatus.BAD_REQUEST, "请求体无法解析");
+        log.debug("请求体解析失败：{} {}", request.getRequestURI(), message);
+        return ResponseEntity.badRequest().body(ApiResponse.error(VALIDATION, "请求体格式不正确"));
+    }
+
+    /** 路径没有对应接口：返回 404，而不是 500。 */
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<ApiResponse<Void>> handleNoResource(NoResourceFoundException exception,
+                                                              HttpServletRequest request) {
+        logBusinessFailure(request, NOT_FOUND, HttpStatus.NOT_FOUND, "接口不存在");
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ApiResponse.error(NOT_FOUND, "接口不存在"));
     }
 
     @ExceptionHandler(Exception.class)

@@ -16,14 +16,17 @@ public class SaTokenConfig implements WebMvcConfigurer {
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-        // 默认保护全部业务接口，只显式放行健康检查和注册登录入口。
+        // 默认保护全部业务接口，只显式放行健康检查、注册登录入口和运行器拉取配置的内部接口。
         registry.addInterceptor(skipAsyncDispatch(new SaInterceptor(handler -> StpUtil.checkLogin())))
                 .addPathPatterns("/api/**")
                 .excludePathPatterns(
                         "/api/system/health",
                         "/api/auth/email-code",
                         "/api/auth/register",
-                        "/api/auth/login"
+                        "/api/auth/login",
+                        // 运行器没有用户会话，改用它和 server 共享的 X-Runner-Token 校验，
+                        // 校验逻辑在 RunnerConfigController 内，不经过 Sa-Token。
+                        "/api/internal/**"
                 );
         // 前端路由守卫只改善体验，管理员权限必须在服务端再次校验。
         registry.addInterceptor(skipAsyncDispatch(new SaInterceptor(handler -> StpUtil.checkRole(ADMIN))))
