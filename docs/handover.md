@@ -149,6 +149,16 @@ docker compose --env-file .env up -d --build
 
 运行器需要挂载 `/var/run/docker.sock`，只在内网暴露、不映射宿主机端口；`runner-state` 卷存放配置缓存。
 
+**飞书知识库同步**
+
+`.secrets/feishu_sync.py` 把仓库里的 Markdown 覆盖同步到飞书知识库（已存在的文档整篇重写，不会产生重复段落），
+覆盖 `README.md` 与 `docs/` 下的文档。首次运行需要完成一次设备授权（会打印授权链接与授权码，约 4 分钟内有效），
+之后令牌缓存到 `.secrets/feishu-token.json`（约 2 小时有效），重复运行不必再授权。
+
+如果本机到 `accounts.feishu.cn` 的 TLS 握手不稳定（表现为 `URLError: [Errno 2]`、握手超时，连 `curl` 也失败），
+就把 `README.md`、`docs/*.md`、`.env.feishu`、`.secrets/feishu_sync.py` 放到任一台网络正常的机器（例如部署用虚拟机）
+的同一目录下，执行 `python3 .secrets/feishu_sync.py` 即可；脚本会自行完成授权与全量覆盖。
+
 ## 8. 已知遗留与技术债
 
 | # | 问题 | 影响 | 建议 |
@@ -160,7 +170,7 @@ docker compose --env-file .env up -d --build
 | 5 | 默认值与 DB 默认值两处维护 | `runner/runner.properties` 和服务端 `RunnerConfigServiceImpl.defaults()` 需保持一致 | 加一条测试比对，或让服务端从运行器读取默认值 |
 | 6 | 没有 `favicon.ico` | 浏览器控制台留一条 404 | 放一个图标即可 |
 | 7 | 语言表「源码文件名」输入框的占位示例固定是 `{className}.java` | 对 Python/JavaScript 有误导 | 改成通用文案 |
-| 8 | 飞书文档需要人工触发同步脚本并完成一次设备授权 | 文档可能落后于仓库 | 重要变更后跑一次 `.secrets/feishu_sync.py` |
+| 8 | 飞书文档需要人工触发同步脚本并完成一次设备授权 | 文档可能落后于仓库 | 重要变更后跑一次 `.secrets/feishu_sync.py`，本机连不上授权域名时按第 7 节在虚拟机上执行 |
 | 9 | 本地测试脚本（API 矩阵、UI 流程）未入库 | 含本地路径与测试账号，不适合提交 | 需要时参照本文第 9 节复跑 |
 
 ## 9. 验证记录与复跑方式
