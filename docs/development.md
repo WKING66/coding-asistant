@@ -230,11 +230,19 @@ Runner 本身也是 Java 进程，但不使用 Spring：它通过 docker-java �
 
 Windows 不启动 Docker，本地 Runner 直接借用虚拟机的 Docker 守护进程。以下流程同时验证了配置中心闭环。
 
-1. 打开指向虚拟机 Docker 的 SSH 隧道（保持窗口不要关闭）：
+1. 打开指向虚拟机 Docker 的 SSH 隧道。虚拟机（或中间网络设备）会掐掉长时间空闲的连接，直接跑一条 `ssh -N` 隧道往往在几十分钟后静默断开，
+   之后所有代码运行都会报"代码运行服务不可用"，所以建议用带自动重连的循环：
 
 ```powershell
-ssh -N -L 127.0.0.1:2375:/var/run/docker.sock dshops@192.168.101.128
+while ($true) {
+  ssh -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -o TCPKeepAlive=yes `
+      -L 127.0.0.1:2375:/var/run/docker.sock dshops@192.168.101.128
+  Write-Output "隧道断开，5 秒后重连"
+  Start-Sleep -Seconds 5
+}
 ```
+
+   验证隧道是否可用：`curl.exe -s -o NUL -w "%{http_code}" http://127.0.0.1:2375/_ping` 应返回 200。
 
 2. 另开一个窗口，本地启动代码运行器（走虚拟机 Docker，并指向本地后端）：
 

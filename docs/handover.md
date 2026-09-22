@@ -134,7 +134,8 @@
 
 **本地（Windows）**
 
-1. 打开 Docker 隧道（代码容器实际跑在虚拟机上）：`ssh -N -L 127.0.0.1:2375:/var/run/docker.sock <user>@<vm>`
+1. 打开 Docker 隧道（代码容器实际跑在虚拟机上）：隧道会被虚拟机或中间设备掐断，用带自动重连的循环而不是单条 `ssh -N`，
+   具体命令与验证方式见 `docs/development.md` 第 10 节；隧道断了的表现是"代码运行服务不可用"。
 2. 起运行器：设 `DOCKER_HOST=tcp://127.0.0.1:2375`、`RUNNER_TOKEN`、`RUNNER_SERVER_BASE_URL=http://localhost:9123`、`RUNNER_CONFIG_CACHE=<本地路径>`，然后 `java -jar runner/target/runner.jar`
 3. 起后端：**服务端要求 JDK 21**，命令行 `mvn` 默认用的是 17，必须先 `$env:JAVA_HOME='<jdk21 路径>'`；`cd server && mvn spring-boot:run`（dev profile 默认连本机 MySQL 13306、Redis 6379）
 4. 起前端：`cd web && pnpm dev`，浏览器用 `localhost` 访问（dev server 只绑 IPv6，用 `127.0.0.1` 会连不上）
