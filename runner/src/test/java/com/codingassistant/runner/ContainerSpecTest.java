@@ -14,8 +14,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class ContainerSpecTest {
 
-    private static final RunnerConfig.Limits LIMITS =
-            new RunnerConfig.Limits(12_000L, 1_000_000, 2, 0.5, 256, 64, 64, "");
+    private static final RunnerSettings.Limits LIMITS =
+            new RunnerSettings.Limits(12_000L, 1_000_000, 2, 0.5, 256, 64, 64, "");
 
     @Test
     void 隔离不变量固定在容器规格里() {
@@ -31,8 +31,8 @@ class ContainerSpecTest {
 
     @Test
     void 资源上限全部来自配置() {
-        RunnerConfig.Limits custom =
-                new RunnerConfig.Limits(5_000L, 2_000_000, 4, 1.5, 512, 128, 32, "");
+        RunnerSettings.Limits custom =
+                new RunnerSettings.Limits(5_000L, 2_000_000, 4, 1.5, 512, 128, 32, "");
         HostConfig hostConfig = ContainerSpec.hostConfig(custom);
 
         assertEquals(512L * 1024 * 1024, hostConfig.getMemory().longValue());
@@ -47,8 +47,8 @@ class ContainerSpecTest {
     void 留空使用默认运行时填入runsc即启用gVisor() {
         assertNull(ContainerSpec.hostConfig(LIMITS).getRuntime());
 
-        RunnerConfig.Limits withRunsc =
-                new RunnerConfig.Limits(12_000L, 1_000_000, 2, 0.5, 256, 64, 64, "runsc");
+        RunnerSettings.Limits withRunsc =
+                new RunnerSettings.Limits(12_000L, 1_000_000, 2, 0.5, 256, 64, 64, "runsc");
         assertEquals("runsc", ContainerSpec.hostConfig(withRunsc).getRuntime());
     }
 }

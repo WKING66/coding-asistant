@@ -2,6 +2,7 @@ package com.codingassistant.runner;
 
 import com.github.dockerjava.api.DockerClient;
 import com.github.dockerjava.api.command.WaitContainerResultCallback;
+import org.springframework.stereotype.Component;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -16,7 +17,8 @@ import java.util.concurrent.atomic.AtomicInteger;
  * 每次执行都传入当前的限制（来自配置中心或本地文件），因此管理端调整后立即生效。
  * 并发上限也用实时值判断，而不是构造时固定。
  */
-public final class DockerExecutor implements AutoCloseable {
+@Component
+public class DockerExecutor implements AutoCloseable {
 
     private static final Logger log = LoggerFactory.getLogger(DockerExecutor.class);
 
@@ -40,7 +42,7 @@ public final class DockerExecutor implements AutoCloseable {
         }
     }
 
-    public ExecutionResult execute(LanguageSpec spec, RunnerConfig.Limits limits, String code) throws BusyException {
+    public ExecutionResult execute(LanguageSpec spec, RunnerSettings.Limits limits, String code) throws BusyException {
         if (inFlight.incrementAndGet() > limits.maxConcurrent()) {
             inFlight.decrementAndGet();
             throw new BusyException();
@@ -110,15 +112,15 @@ public final class DockerExecutor implements AutoCloseable {
      * 启动时用本地文件里的语言表调用一次；配置中心下发的语言表发生变化时再调用一次。
      * 任何失败只记录告警，绝不阻断服务：代码运行是次要功能，不应该让整个部署起不来。
      */
-    public void prepareImages(RunnerConfig.Snapshot snapshot) {
-        if (snapshot.imagePolicy() == RunnerConfig.ImagePolicy.NONE) {
+    public void prepareImages(RunnerSettings.Snapshot snapshot) {
+        if (snapshot.imagePolicy() == RunnerSettings.ImagePolicy.NONE) {
             return;
         }
         for (String image : snapshot.images()) {
             if (imagePresent(image)) {
                 continue;
             }
-            if (snapshot.imagePolicy() == RunnerConfig.ImagePolicy.PULL) {
+            if (snapshot.imagePolicy() == RunnerSettings.ImagePolicy.PULL) {
                 pullImage(image);
             } else {
                 log.warn("执行镜像不存在：{}。使用该语言的代码会运行失败，请先 docker pull，或把镜像策略设为 pull。", image);

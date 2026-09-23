@@ -5,6 +5,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -31,67 +34,87 @@ import java.util.regex.Pattern;
  * <ul>
  *   <li>推送：服务端启动完成后、以及每次保存配置后，会主动 POST 配置过来，立即生效；</li>
  *   <li>落盘：每次应用成功都把配置写进缓存文件，重启后先加载它，避免退回本地文件里的旧限制；</li>
- *   <li>拉取：运行器按刷新周期自己拉一次，作为推送丢失时的兜底，保证最终一致。</li>
+ *   <li>拉取：按刷新周期自己拉一次，作为推送丢失时的兜底，保证最终一致。</li>
  * </ul>
  *
  * 收到的内容是"不可信输入"，所有字段在这里做范围校验，任何一项非法就整包丢弃。
  * 修订号（revision）由服务端单调生成：比本地旧的推送或拉取一律忽略，避免乱序把新配置改回旧值。
  */
-final class ConfigSource {
+@Component
+public class ConfigSource {
 
     private static final Logger log = LoggerFactory.getLogger(ConfigSource.class);
     private static final Pattern LANGUAGE_ID = Pattern.compile("[a-z][a-z0-9_-]*");
     private static final Set<String> IMAGE_POLICIES = Set.of("none", "check", "pull");
     private static final String CACHE_ORIGIN = "cache";
 
-    private final RunnerConfig config;
-    private final ObjectMapper mapper = new ObjectMapper()
-            .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
+    private final RunnerSettings settings;
+    private final String token;
+    private final ObjectMapper mapper;
+    private final Consumer<RunnerSettings.Snapshot> onLanguagesChanged;
     private final HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(2))
             .build();
-    private final Consumer<RunnerConfig.Snapshot> onLanguagesChanged;
     private final URI endpoint;
     private final Path cachePath;
 
-    private volatile RunnerConfig.Snapshot current;
+    private volatile RunnerSettings.Snapshot current;
     private volatile long revision;
     private volatile long nextRefreshAt;
     private volatile int consecutiveFailures;
     private volatile boolean silent;
     private final AtomicBoolean warnedAboutCache = new AtomicBoolean();
 
-    ConfigSource(RunnerConfig config, Consumer<RunnerConfig.Snapshot> onLanguagesChanged) {
-        this.config = config;
+    public ConfigSource(RunnerSettings settings,
+                        @Value("${RUNNER_TOKEN:}") String token,
+                        ObjectMapper mapper,
+                        Consumer<RunnerSettings.Snapshot> onLanguagesChanged) {
+        if (token == null || token.isBlank()) {
+            throw new IllegalStateException("RUNNER_TOKEN 未设置：拒绝以无鉴权状态启动");
+        }
+        this.settings = settings;
+        this.token = token.trim();
+        this.mapper = mapper;
+        // 语言表或镜像变化时的回调由 RunnerApplication 组装成 bean（默认是执行器的准备镜像方法），
+        // 这样配置来源本身不依赖 Docker 执行器，测试里传一个空 lambda 即可。
         this.onLanguagesChanged = onLanguagesChanged;
-        this.cachePath = config.cachePath();
-        this.endpoint = config.serverBaseUrl().isEmpty()
+        this.cachePath = settings.cachePath();
+        this.endpoint = settings.serverBaseUrl().isEmpty()
                 ? null
-                : URI.create(stripTrailingSlash(config.serverBaseUrl()) + "/api/internal/runner-config");
-        this.current = config.local();
+                : URI.create(stripTrailingSlash(settings.serverBaseUrl()) + "/api/internal/runner-config");
+        this.current = settings.local();
         loadCache();
     }
 
+    /**
+     * 定时驱动：真正是否发起请求仍由这里按刷新周期与失败节奏决定。
+     * 这样没有流量时配置也能按时刷新，而健康检查不会再顺带触发拉取。
+     */
+    @Scheduled(fixedDelay = 10_000L)
+    public void tick() {
+        current();
+    }
+
     /** 是否连接到配置中心（未配置 server.baseUrl 时为 false，表示只用本地文件）。 */
-    boolean remoteEnabled() {
+    public boolean remoteEnabled() {
         return endpoint != null;
     }
 
     /** 当前配置的修订号，0 表示还没收到过服务端配置。 */
-    long revision() {
+    public long revision() {
         return revision;
     }
 
-    boolean cacheEnabled() {
+    public boolean cacheEnabled() {
         return cachePath != null;
     }
 
-    String endpointDescription() {
+    public String endpointDescription() {
         return endpoint == null ? "未启用（使用本地文件）" : endpoint.toString();
     }
 
     /** 当前生效配置；超过刷新周期时顺带拉取一次。 */
-    RunnerConfig.Snapshot current() {
+    public RunnerSettings.Snapshot current() {
         if (endpoint == null) {
             return current;
         }
@@ -100,7 +123,7 @@ final class ConfigSource {
     }
 
     /** 不做刷新，直接返回当前快照（日志与测试用）。 */
-    RunnerConfig.Snapshot snapshot() {
+    public RunnerSettings.Snapshot snapshot() {
         return current;
     }
 
@@ -110,11 +133,11 @@ final class ConfigSource {
      * @return true 表示已生效；false 表示版本不比当前新
      * @throws IllegalArgumentException 内容非法（格式或取值），调用方应返回 400 并保持原配置
      */
-    synchronized boolean applyFromPush(String json) {
+    public synchronized boolean applyFromPush(String json) {
         return apply(parse(json, mapper), json);
     }
 
-    private synchronized RunnerConfig.Snapshot refresh(long now) {
+    private synchronized RunnerSettings.Snapshot refresh(long now) {
         if (now < nextRefreshAt) {
             // 并发请求下只有一个线程真正发起刷新。
             return current;
@@ -122,7 +145,7 @@ final class ConfigSource {
         try {
             HttpRequest request = HttpRequest.newBuilder(endpoint)
                     .timeout(Duration.ofSeconds(5))
-                    .header("X-Runner-Token", config.token())
+                    .header("X-Runner-Token", token)
                     .GET()
                     .build();
             HttpResponse<String> response = httpClient.send(request,
@@ -132,12 +155,12 @@ final class ConfigSource {
             }
             String payload = unwrap(response.body(), mapper);
             apply(parse(payload, mapper), payload);
-            nextRefreshAt = now + config.refreshMillis();
+            nextRefreshAt = now + settings.refreshMillis();
             onSuccess();
             return current;
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
-            nextRefreshAt = now + config.retryMillis();
+            nextRefreshAt = now + settings.retryMillis();
             return current;
         } catch (Exception exception) {
             onFailure(now, exception);
@@ -159,23 +182,23 @@ final class ConfigSource {
      */
     private void onFailure(long now, Exception exception) {
         consecutiveFailures++;
-        if (consecutiveFailures <= config.maxRetries()) {
+        if (consecutiveFailures <= settings.maxRetries()) {
             log.warn("拉取运行配置失败（第 {} 次尝试），{} 秒后重试，期间继续沿用{}：{}",
                     consecutiveFailures,
-                    config.retryMillis() / 1000,
+                    settings.retryMillis() / 1000,
                     revision > 0 ? "上一次收到的配置" : "本地文件里的配置",
                     describe(exception));
-            nextRefreshAt = now + config.retryMillis();
+            nextRefreshAt = now + settings.retryMillis();
             return;
         }
         if (!silent) {
             silent = true;
             log.warn("配置中心连续 {} 次不可达（已重试 {} 次），静默 {} 秒后再试；期间不再重复告警。",
-                    consecutiveFailures, config.maxRetries(), config.silentMillis() / 1000);
+                    consecutiveFailures, settings.maxRetries(), settings.silentMillis() / 1000);
         } else {
             log.debug("配置中心仍不可达：{}", describe(exception));
         }
-        nextRefreshAt = now + config.silentMillis();
+        nextRefreshAt = now + settings.silentMillis();
     }
 
     /** 连接类异常常常没有 message，只打 null 对排查没帮助，这里退化成类名。 */
@@ -186,8 +209,17 @@ final class ConfigSource {
 
     /** 应用一份已校验的配置：修订号不比当前新就忽略，否则替换并落盘。 */
     private boolean apply(Applied applied, String rawJson) {
-        if (applied.revision() <= revision) {
-            log.info("忽略未更新的运行配置：revision={} 当前={}", applied.revision(), revision);
+        if (applied.revision() < revision) {
+            log.info("忽略比当前更旧的运行配置：revision={} 当前={}", applied.revision(), revision);
+            return false;
+        }
+        if (applied.revision() == revision) {
+            // 同一修订号代表内容一致（修订号由服务端按内容生成）：只把来源标回服务端，
+            // 这样 /health 能反映"当前配置与配置中心一致"，而不是一直显示 cache。
+            if (!"server".equals(current.origin())) {
+                current = new RunnerSettings.Snapshot(current.limits(), current.imagePolicy(),
+                        current.languages(), "server");
+            }
             return false;
         }
         Map<String, String> previousImages = current.languageImages();
@@ -231,7 +263,7 @@ final class ConfigSource {
         }
         try {
             Applied applied = parse(Files.readString(cachePath, StandardCharsets.UTF_8), mapper);
-            current = new RunnerConfig.Snapshot(applied.snapshot().limits(), applied.snapshot().imagePolicy(),
+            current = new RunnerSettings.Snapshot(applied.snapshot().limits(), applied.snapshot().imagePolicy(),
                     applied.snapshot().languages(), CACHE_ORIGIN);
             revision = applied.revision();
             log.info("已加载缓存的运行配置：revision={} 语言={}", revision, current.languageIds());
@@ -275,7 +307,7 @@ final class ConfigSource {
         }
 
         Payload.Limits limits = payload.limits();
-        RunnerConfig.Limits effectiveLimits = new RunnerConfig.Limits(
+        RunnerSettings.Limits effectiveLimits = new RunnerSettings.Limits(
                 seconds(limits.executionTimeoutSeconds(), 1, 3600) * 1000L,
                 integer(limits.maxOutputBytes(), 1024, 16_777_216, "maxOutputBytes"),
                 integer(limits.maxConcurrent(), 1, 64, "maxConcurrent"),
@@ -324,8 +356,8 @@ final class ConfigSource {
                     language.file() == null ? "" : language.file().trim(), aliases, language.command().trim()));
         }
         long revision = payload.revision() == null ? 0L : payload.revision();
-        return new Applied(revision, new RunnerConfig.Snapshot(effectiveLimits,
-                RunnerConfig.ImagePolicy.valueOf(policy.toUpperCase()), languages, "server"));
+        return new Applied(revision, new RunnerSettings.Snapshot(effectiveLimits,
+                RunnerSettings.ImagePolicy.valueOf(policy.toUpperCase()), languages, "server"));
     }
 
     private static long seconds(Long value, long min, long max) {
@@ -365,7 +397,7 @@ final class ConfigSource {
     }
 
     /** 一份已校验的配置。 */
-    record Applied(long revision, RunnerConfig.Snapshot snapshot) {
+    record Applied(long revision, RunnerSettings.Snapshot snapshot) {
     }
 
     /** 服务端下发的配置内容，字段名与服务端 RunnerConfigService.ExecutionConfig 一致。 */

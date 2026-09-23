@@ -28,7 +28,7 @@ public final class ContainerSpec {
     private ContainerSpec() {
     }
 
-    public static HostConfig hostConfig(RunnerConfig.Limits limits) {
+    public static HostConfig hostConfig(RunnerSettings.Limits limits) {
         // mode 必须显式给 1777：镜像里不存在的工作目录会被守护进程先建成 755，
         // 非 root 用户随后就无法写入，Java 这类需要源码落盘的语言会直接失败。
         String tmpfsOptions = "rw,nosuid,nodev,size=" + limits.tmpfsSizeMb() + "m,mode=1777";

@@ -39,7 +39,7 @@
 .
 ├── server/                 Spring Boot 后端
 ├── web/                    Vue 前端
-├── runner/                 Java 代码运行器（独立服务，不依赖 Spring）
+├── runner/                 Java 代码运行器（独立 Spring Boot 服务）
 ├── deploy/
 │   └── mysql/              初始化及升级 SQL
 ├── docs/
@@ -195,7 +195,9 @@ Runner 最低限制：
 
 当前实现中，Java 业务服务仅连接内网 Runner HTTP 接口；只有 Runner 容器挂载 Docker Socket。Runner 不映射宿主机端口，且要求独立 Token。
 
-Runner 本身也是 Java 进程，但不使用 Spring：它通过 docker-java 直接调用 Docker API，不再依赖 docker CLI 和子进程，因此不拼命令行、不解析 CLI 输出、不自己管读取线程。隔离规格（断网、只读根文件系统、丢弃 capabilities、禁止提权、非 root 用户）硬编码在 `ContainerSpec`，刻意不进入配置——它们被改错就等于沙箱失效，而调整它们没有业务理由。
+Runner 是独立的 Spring Boot 服务，与后端同一套 Spring Boot 版本，但刻意停在 Java 17，以便用本机默认 JDK 就能构建和跑测试。HTTP 层是 `@RestController`，配置是 `@ConfigurationProperties`（键名与历史版本一致，`RUNNER_*` 环境变量由 `LegacyEnvConfig` 映射），拉取由 `@Scheduled` 驱动；容器操作通过 docker-java 直接调用 Docker API，不依赖 docker CLI 和子进程，因此不拼命令行、不解析 CLI 输出、不自己管读取线程。对外契约（三个接口、状态码与响应体形状）与历史版本完全一致，服务端客户端不需要跟着改。
+
+隔离规格（断网、只读根文件系统、丢弃 capabilities、禁止提权、非 root 用户）硬编码在 `ContainerSpec`，刻意不进入配置——它们被改错就等于沙箱失效，而调整它们没有业务理由。
 
 源码通过容器的 `RUNNER_SOURCE` 环境变量传入，不进入命令行参数。需要落盘的语言（Java 的文件名必须匹配 public 类名）先写进 tmpfs 工作目录 `/w`；该 tmpfs 必须显式声明 `mode=1777`，否则守护进程按 755 创建，非 root 用户无法写入。
 

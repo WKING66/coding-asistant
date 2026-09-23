@@ -154,7 +154,7 @@ coding-asistant/
 
 - web/ 负责界面，用 Vue 3、Vue Router、Pinia、Element Plus 和 Tailwind。禁止在页面里直接写 fetch，所有请求走 src/api。
 - server/ 是单体三层架构，按 controller、service、mapper、entity、config、common、util 分包，不拆微服务。
-- runner/ 是一个独立的小服务（Java，不使用 Spring，通过 docker-java 调用 Docker API），只暴露健康检查、接收配置推送和执行代码三个接口，语言支持 Java、Python、JavaScript；执行限制与语言表由服务端配置中心下发（管理端「代码运行」页面可查可改，保存后立即推送、运行器另外定时拉取兜底并落盘缓存），本地 runner.properties 只作兜底。
+- runner/ 是一个独立的 Spring Boot 小服务（Java 17，与后端同一套 Spring Boot；通过 docker-java 调用 Docker API），只暴露健康检查、接收配置推送和执行代码三个接口，语言支持 Java、Python、JavaScript；执行限制与语言表由服务端配置中心下发（管理端「代码运行」页面可查可改，保存后立即推送、运行器另外定时拉取兜底并落盘缓存），本地 runner.properties 只作兜底。
 - deploy/mysql/ 只在空库时自动执行建表脚本，日常变更脚本需人工按顺序执行。
 - docs/ 存放全部项目文档，知识库里的文档都由这些文件同步生成。
 
