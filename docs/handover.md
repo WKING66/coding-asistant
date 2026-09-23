@@ -178,7 +178,7 @@ docker compose --env-file .env up -d --build
 | 6 | 默认值与 DB 默认值两处维护 | `runner/runner.properties` 和服务端 `RunnerConfigServiceImpl.defaults()` 需保持一致 | 加一条测试比对，或让服务端从运行器读取默认值 |
 | 7 | 没有 `favicon.ico` | 浏览器控制台留一条 404 | 放一个图标即可 |
 | 8 | 语言表「源码文件名」输入框的占位示例固定是 `{className}.java` | 对 Python/JavaScript 有误导 | 改成通用文案 |
-| 9 | 飞书文档需要人工触发同步脚本并完成一次设备授权 | 文档可能落后于仓库 | 重要变更后跑一次 `.secrets/feishu_sync.py`，本机连不上授权域名时按第 7 节在虚拟机上执行 |
+| 9 | 飞书文档需要人工触发同步脚本并完成一次设备授权 | 文档可能落后于仓库；另外脚本用的是用户 OAuth 令牌（约 2 小时有效）且没有持久化 refresh_token，令牌过期后必须重新授权，无人值守会失败 | 重要变更后跑一次 `.secrets/feishu_sync.py`（本机连不上授权域名时按第 7 节在虚拟机上执行）。同步前先做只读校验更稳妥：应用凭证用 `POST /auth/v3/tenant_access_token/internal` 验 app_id/secret，再列知识库与节点验权限，确认有效再写入。要免人工，需改造脚本持久化 refresh_token 续期或把同步接进 CI |
 | 10 | 本地测试脚本（API 矩阵、UI 流程）未入库 | 含本地路径与测试账号，不适合提交 | 需要时参照本文第 9 节复跑 |
 
 ## 9. 验证记录与复跑方式
